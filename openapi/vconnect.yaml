@@ -50,13 +50,15 @@ info:
     recommended encoding:
 
     ```
-    2024-06-15T14:30:00Z           ← UTC (preferred)
-    2024-06-15T14:30:00+02:00      ← UTC offset (accepted)
+    2024-06-15T14:30:00Z           ← UTC (preferred, default)
+    2024-06-15T14:30:00+02:00      ← UTC offset (accepted, requires prior configuration)
+    2024-06-15T14:30:00            ← Local time (accepted, requires prior configuration)
     ```
 
-    Using UTC avoids ambiguity during daylight saving transitions and simplifies
-    log correlation across systems in different time zones. VConnect accepts
-    UTC-offset timestamps when UTC is not available on the sending system.
+    VConnect operates in UTC by default. UTC-offset and local time are also accepted
+    for integrations that cannot send UTC — in both cases, the timezone must be agreed
+    and configured in VConnect in advance. Using UTC avoids ambiguity during daylight
+    saving transitions and simplifies log correlation across systems in different time zones.
 
     ---
 
@@ -65,14 +67,14 @@ info:
     Not all operations are relevant to every integration. Find your system below to
     identify which sections to focus on.
 
-    | Section | DLS | PMS | IPTV | PBX | Guest App | Housekeeping |
-    |---------|-----|-----|------|-----|-----------|--------------|
-    | **Key Management Inbound** | | ✓ | | | ✓ | |
-    | **Key Management Outbound** | ✓ | | | | | |
-    | **Reservation Management Inbound** | | ✓ | | | ✓ | |
-    | **Reservation Management Outbound** | ✓ | | ✓ | ✓ | ✓ | ✓ |
-    | **Room Management Inbound** | | | ✓ | ✓ | ✓ | ✓ |
-    | **Room Management Outbound** | | ✓ | | | ✓ | |
+    | Section | PMS | DLS | Guest App | Kiosk | IPTV | PBX | Housekeeping |
+    |---------|-----|-----|-----------|-------|------|-----|--------------|
+    | **Key Management Inbound** | ✓ | | ✓ | ✓ | | | |
+    | **Key Management Outbound** | | ✓ | | | | | |
+    | **Reservation Management Inbound** | ✓ | | ✓ | | | | |
+    | **Reservation Management Outbound** | | ✓ | ✓ | | ✓ | ✓ | ✓ |
+    | **Room Management Inbound** | | | ✓ | | ✓ | ✓ | ✓ |
+    | **Room Management Outbound** | ✓ | | ✓ | | | | |
 
     **DLS — Door Locking System**
     Receives key creation and management commands via the PMS. Consumes reservation
@@ -99,6 +101,10 @@ info:
     Consumes **Reservation Events Outbound** (checkin/checkout) for in-app personalisation.
     Full scope subject to integration requirements.
 
+    **Kiosk**
+    Self check-in terminals that issue physical or mobile keys on behalf of the guest.
+    Sends key creation requests via **Access Key**.
+
     **Housekeeping / Room Automation**
     Reports room status changes (do-not-disturb, housekeeping status, occupation)
     to VConnect via **Room Events**. Also consumes **Reservation Events Outbound**
@@ -111,10 +117,16 @@ info:
 
     All operations are sent as JSON over two HTTP endpoints:
 
-    | Endpoint | Purpose |
-    |----------|---------|
-    | `POST /command` | Synchronous — send a request, get the result immediately |
-    | `POST /event` | Asynchronous — send a notification, receive only an acknowledgement (`200 OK`) |
+    | Endpoint | Purpose | Response body (`code 200`) |
+    |----------|---------|---------------------------|
+    | `POST /command` | Execute an operation and get the result | Result of executing the command on the target system |
+    | `POST /event` | Notify VConnect of a state change | Indicates only whether VConnect could process the received JSON — does **not** reflect delivery to downstream systems |
+
+    The HTTP response code indicates the result at the transport level (`200` = received,
+    `4xx` = error). When HTTP `200` is returned, the response body carries the processing
+    result via the `code` field — this is where `/command` and `/event` differ: a command
+    response reflects the result of the operation on the target system, while an event
+    response only confirms that VConnect parsed and accepted the message.
 
     Every request shares a common envelope — the `action` field identifies the
     operation and determines how `payload` is interpreted:
@@ -135,10 +147,32 @@ info:
 
     ## Response codes
 
-    A successful request should return HTTP **200**. Check the `code` field in the response body:
-    `0` means success — any other value is a logical error described in `description`.
+    A successful request returns HTTP **200**. Always check the `code` field (integer) in the
+    response body — HTTP 200 only means the request was received, not that it was processed
+    successfully.
 
-    Common HTTP error codes:
+    Response body structure:
+
+    ```json
+    {
+      "version":        "1.0.0",
+      "id":             "<response UUID>",
+      "correlation_id": "<mirrors the request id>",
+      "stamp":          "<ISO 8601 timestamp>",
+      "code":           0,
+      "description":    "<error detail when code is non-zero>"
+    }
+    ```
+
+    **Internal result codes (`code` field):**
+
+    | `code` | Meaning |
+    |--------|---------|
+    | `0` | Success |
+    | `1xx` (100–125) | Temporary error — safe to retry |
+    | `2xx` (200–225) | Non-recoverable error — do not retry |
+
+    **Common HTTP error codes:**
 
     | Code | Meaning |
     |------|---------|
