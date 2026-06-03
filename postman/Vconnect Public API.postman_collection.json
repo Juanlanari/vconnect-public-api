@@ -1,0 +1,1334 @@
+{
+  "info": {
+    "_postman_id": "5e1e5f5d-0c30-4041-ac36-5b9fc302c6a0",
+    "name": "Vconnect Public API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "55246361",
+    "_collection_link": "https://go.postman.co/collection/55246361-5e1e5f5d-0c30-4041-ac36-5b9fc302c6a0?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "Access Key",
+      "item": [
+        {
+          "name": "Physical Card",
+          "item": [
+            {
+              "name": "keycard.command.createKey",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "\r",
+                      ""
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                },
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      ""
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{stamp}}\",\n    \"action\": \"keycard.command.createKey\",\n    \"payload\": {\n        \"key_type\": 2,\n        \"main\": true,\n        \"card_encoder\": \"{{encoder}}\",\n        \"cards_qty\": 1,\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\",\n        \"reservation_id\": \"{{reservationId}}\",\n        \"confirmation_id\": \"{{confirmationId}}\",\n        \"room\": \"{{room}}\",\n        \"arrival\": \"{{arrival}}\",\n        \"departure\": \"{{departure}}\",\n        \"name\": \"John Doe\",\n        \"email\": \"john.doe@example.com\",\n        \"extra_rooms\": [{{extra_rooms}}],\n        \"extra_access\": [{{exta_access}}],\n        \"keytrack1\": \"\",\n        \"keytrack2\": \"\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/command",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "command"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "keycard.command.readKey",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{stamp}}\",\n    \"action\": \"keycard.command.readKey\",\n    \"payload\": {\n        \"key_type\": 2,\n        \"card_encoder\": \"{{encoder}}\",\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/command",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "command"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "keycard.command.getEncoders",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{stamp}}\",\n    \"action\": \"keycard.command.getEncoders\",\n    \"payload\": {\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/command",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "command"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "keycard.command.getDoors",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{stamp}}\",\n    \"action\": \"keycard.command.getDoors\",\n    \"payload\": {\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/command",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "command"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "keycard.command.updateAdditionalAccess",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{stamp}}\",\n    \"action\": \"keycard.command.updateAdditionalAccess\",\n    \"payload\": {\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\",\n        \"reservation_id\": \"{{reservationId}}\",\n        \"confirmation_id\": \"{{confirmationId}}\",\n        \"room\": \"{{room}}\",\n        \"arrival\": \"{{arrival}}\",\n        \"departure\": \"{{departure}}\",\n        \"extra_rooms\": [{{extra_rooms}}],\n        \"extra_access\": [{{exta_access}}]\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/command",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "command"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Mobile Key",
+          "item": [
+            {
+              "name": "keycard.command.createKey (Mobile key)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "\r",
+                      ""
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                },
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "exec": [
+                      ""
+                    ],
+                    "type": "text/javascript",
+                    "packages": {},
+                    "requests": {}
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{stamp}}\",\n    \"action\": \"keycard.command.createKey\",\n    \"payload\": {\n        \"key_type\": 3,\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\",\n        \"reservation_id\": \"{{reservationId}}\",\n        \"confirmation_id\": \"{{confirmationId}}\",\n        \"arrival\": \"{{arrival}}\",\n        \"departure\": \"{{departure}}\",\n        \"endpoint\": \"{{u_env_user_endpointId}}\",\n        \"name\": \"John Doe\",\n        \"email\": \"john.doe@example.com\",\n        \"auth_user\": null,\n        \"auth_password\": null,\n        \"authorization\": null,\n        \"label\": \"\",\n        \"description\": \"\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/command",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "command"
+                  ]
+                }
+              },
+              "response": [
+                {
+                  "name": "Request Successful",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/command",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "command"
+                      ]
+                    }
+                  },
+                  "_postman_previewlanguage": "Text",
+                  "header": [],
+                  "cookie": [
+                    {
+                      "expires": "Invalid Date",
+                      "domain": "",
+                      "path": ""
+                    }
+                  ],
+                  "body": "{\r\n    \"action\": \"keycard.command.createKey\",\r\n    \"code\": 0,\r\n    \"correlation_id\": \"3e651ccb-fb4b-4f2a-940b-04a07988f694\",\r\n    \"description\": \"createKey command executed successfully: Reservation ID: XXXX, Room: , KeyType: 3\",\r\n    \"end_user_message\": \"\",\r\n    \"id\": \"47673483-0035-44a2-a062-dbf26420273d\",\r\n    \"request_id\": \"3e651ccb-fb4b-4f2a-940b-04a07988f694\",\r\n    \"stamp\": \"2001-01-01T12:00:00Z\"\r\n}"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Wallet Provisioning",
+          "item": [
+            {
+              "name": "Web",
+              "item": [
+                {
+                  "name": "keycard.command.createKey (Apple Web)",
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          "\r",
+                          ""
+                        ],
+                        "type": "text/javascript",
+                        "packages": {},
+                        "requests": {}
+                      }
+                    },
+                    {
+                      "listen": "prerequest",
+                      "script": {
+                        "exec": [
+                          ""
+                        ],
+                        "type": "text/javascript",
+                        "packages": {},
+                        "requests": {}
+                      }
+                    }
+                  ],
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{stamp}}\",\n    \"action\": \"keycard.command.createKey\",\n    \"payload\": {\n        \"key_type\": 6,\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\",\n        \"reservation_id\": \"{{reservationId}}\",\n        \"confirmation_id\": \"{{confirmationId}}\",\n        \"arrival\": \"{{arrival}}\",\n        \"departure\": \"{{departure}}\",\n        \"name\": \"John Doe\",\n        \"pass_data\": {\n            \"apple_wallet\": {\n                \"membershipStatus\": \"Gold\",\n                \"reservationNumber\": \"{{reservationId}}\",\n                \"memberNumber\": \"memebt2\",\n                \"checkinUrl\": \"https://www.vingcard.com\",\n                \"name\": \"John Doe\"\n            }\n        },\n        \"provisioning_data\": {\n            \"type\": \"Web\",\n            \"max_wallet_keys\": 0\n        },\n        \"auth_user\": null,\n        \"auth_password\": null\n    }\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/command",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "command"
+                      ]
+                    }
+                  },
+                  "response": [
+                    {
+                      "name": "Request Successful",
+                      "originalRequest": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                          "mode": "raw",
+                          "raw": "",
+                          "options": {
+                            "raw": {
+                              "language": "json"
+                            }
+                          }
+                        },
+                        "url": {
+                          "raw": "{{base_url}}/command",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "command"
+                          ]
+                        }
+                      },
+                      "status": "OK",
+                      "code": 200,
+                      "_postman_previewlanguage": "Text",
+                      "header": [],
+                      "cookie": [
+                        {
+                          "expires": "Invalid Date",
+                          "domain": "",
+                          "path": ""
+                        }
+                      ],
+                      "body": "{\r\n    \"action\": \"keycard.command.createKey\",\r\n    \"code\": 0,\r\n    \"correlation_id\": \"e494e100-c8d6-4974-8e26-ec42fcd2e942\",\r\n    \"description\": \"createKey command executed successfully: Reservation ID: XXX, Room: , KeyType: 6\",\r\n    \"end_user_message\": \"\",\r\n    \"id\": \"ade19f7d-b66d-4101-a0f9-ebdbb4576711\",\r\n    \"payload\": {\r\n        \"wallet_pass_identifiers\": {\r\n            \"apple_wallet_web\": {\r\n                \"jws\": {\r\n                    \"protected\": \"string\",\r\n                    \"payload\": \"string\",\r\n                    \"signature\": \"string\",\r\n                    \"header\": {\r\n                        \"kid\": \"string\"\r\n                    }\r\n                }\r\n            }\r\n        }\r\n    },\r\n    \"request_id\": \"e494e100-c8d6-4974-8e26-ec42fcd2e942\",\r\n    \"stamp\": \"2001-01-01T12:00:00\"\r\n}"
+                    }
+                  ]
+                },
+                {
+                  "name": "keycard.command.createKey (Google Web)",
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          "\r",
+                          ""
+                        ],
+                        "type": "text/javascript",
+                        "packages": {},
+                        "requests": {}
+                      }
+                    },
+                    {
+                      "listen": "prerequest",
+                      "script": {
+                        "exec": [
+                          ""
+                        ],
+                        "type": "text/javascript",
+                        "packages": {},
+                        "requests": {}
+                      }
+                    }
+                  ],
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{stamp}}\",\n    \"action\": \"keycard.command.createKey\",\n    \"payload\": {\n        \"key_type\": 7,\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\",\n        \"reservation_id\": \"{{reservationId}}\",\n        \"confirmation_id\": \"{{confirmationId}}\",\n        \"arrival\": \"{{arrival}}\",\n        \"departure\": \"{{departure}}\",\n        \"name\": \"John Doe\",\n        \"pass_data\": {\n            \"google_wallet\": {\n                \"membershipStatus\": \"Gold\",\n                \"reservationNumber\": \"{{reservationId}}\"\n            }\n        },\n        \"provisioning_data\": {\n            \"type\": \"Web\",\n            \"max_wallet_keys\": 0,\n            \"google_wallet_web\": {\n                \"id_token\": \"eyJhbGciOiJSUzI1NiIsImtpZCI6ImM3ZTA0NDY1NjQ5ZmZhNjA2NTU3NjUwYzdlNjVmMGE4N2FlMDBmZTgiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhenAiOiI5NDEyMDY0MzkxMTEtdWxkdTl0bGpidmltMmlvZnB2Y2VtcXU0MnY3NDJmOGsuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJhdWQiOiI5NDEyMDY0MzkxMTEtdWxkdTl0bGpidmltMmlvZnB2Y2VtcXU0MnY3NDJmOGsuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJzdWIiOiIxMTI5MTUyOTExMDAwMDczNDI2ODMiLCJhdF9oYXNoIjoiN3hzcGRZc0RYczFXR2pPUU5LR0NEUSIsIm5vbmNlIjoiMDAzNTA4MjE5NSIsImlhdCI6MTc0NDIxMDk2MSwiZXhwIjoxNzQ0MjE0NTYxfQ.0vf7VQk49XFdQFWyWwgwpBW8Zfsgeus-V-UwS-x26J50ay9Pl_xZkE3kBpptTWwSm4JuBN4fvxQICmIGNxgdZjtdbXPF2FTSLf7qigAX5yF54IMuHc6t1JJzowVSIOPpsDAJwXFGNa_4rEm5KZkQEu_Ob8kfJh3NOH53OmkKVm5TgJAoM2DYPmU4gi7mGCAJPmxXztPdeB3vBbXdbw1dMLoF5RWpY-NvaAF7-vvGr_ol2bD-jt1kTUVOJT2KHMqlnOrsnJjtfz6elPMNn4212bBeb1LeTpUNHSvQTToMwF0gLJ13nlFMjkVJxi2tT7pmKzcUpYpG-76VN6dKqNL2OQ\"\n            }\n        },\n        \"auth_user\": null,\n        \"auth_password\": null\n    }\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/command",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "command"
+                      ]
+                    }
+                  },
+                  "response": [
+                    {
+                      "name": "Request Successful",
+                      "originalRequest": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                          "mode": "raw",
+                          "raw": "",
+                          "options": {
+                            "raw": {
+                              "language": "json"
+                            }
+                          }
+                        },
+                        "url": {
+                          "raw": "{{base_url}}/command",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "command"
+                          ]
+                        }
+                      },
+                      "status": "OK",
+                      "code": 200,
+                      "_postman_previewlanguage": "Text",
+                      "header": [],
+                      "cookie": [],
+                      "body": "{\r\n    \"action\": \"keycard.command.createKey\",\r\n    \"code\": 0,\r\n    \"correlation_id\": \"aee852a6-284d-479d-bbe1-86ede3c9204d\",\r\n    \"description\": \"createKey command executed successfully: Reservation ID: XXXXX, Room: , KeyType: 7\",\r\n    \"end_user_message\": \"\",\r\n    \"id\": \"05315d55-70e2-4b7e-afdc-b5dd92b4893a\",\r\n    \"payload\": {\r\n        \"wallet_pass_identifiers\": {\r\n            \"google_wallet\": {\r\n                \"provisioningUrl\": \"string\"\r\n            }\r\n        }\r\n    },\r\n    \"request_id\": \"aee852a6-284d-479d-bbe1-86ede3c9204d\",\r\n    \"stamp\": \"2001-01-01T12:00:00\"\r\n}"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "App",
+              "item": [
+                {
+                  "name": "keycard.command.createKey (Apple App)",
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          "\r",
+                          ""
+                        ],
+                        "type": "text/javascript",
+                        "packages": {},
+                        "requests": {}
+                      }
+                    },
+                    {
+                      "listen": "prerequest",
+                      "script": {
+                        "exec": [
+                          ""
+                        ],
+                        "type": "text/javascript",
+                        "packages": {},
+                        "requests": {}
+                      }
+                    }
+                  ],
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{$isoTimestamp}}\",\n    \"action\": \"keycard.command.createKey\",\n    \"payload\": {\n        \"key_type\": 6,\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\",\n        \"reservation_id\": \"{{reservationId}}\",\n        \"confirmation_id\": \"{{confirmationId}}\",\n        \"arrival\": \"{{arrival}}\",\n        \"departure\": \"{{departure}}\",\n        \"name\": \"John Doe\",\n        \"pass_data\": {\n            \"apple_wallet\": {\n                \"checkInUrl\": \"https://www.vingcard.com\"\n            }\n        },\n        \"provisioning_data\": {\n            \"type\": \"App\",\n            \"max_wallet_keys\": 0\n        }\n    }\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/command",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "command"
+                      ]
+                    }
+                  },
+                  "response": [
+                    {
+                      "name": "Request Successful",
+                      "originalRequest": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                          "mode": "raw",
+                          "raw": "",
+                          "options": {
+                            "raw": {
+                              "language": "json"
+                            }
+                          }
+                        },
+                        "url": {
+                          "raw": "{{base_url}}/command",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "command"
+                          ]
+                        }
+                      },
+                      "status": "OK",
+                      "code": 200,
+                      "_postman_previewlanguage": "Text",
+                      "header": [],
+                      "cookie": [],
+                      "body": "{\r\n    \"action\": \"keycard.command.createKey\",\r\n    \"code\": 0,\r\n    \"correlation_id\": \"fa93bc42-1960-4625-81bb-be6767a6e6ce\",\r\n    \"description\": \"createKey command executed successfully: Reservation ID: XXXX, Room: , KeyType: 6\",\r\n    \"end_user_message\": \"\",\r\n    \"id\": \"51946f68-bd30-47b8-8126-ecca6d6e84df\",\r\n    \"payload\": {\r\n        \"wallet_pass_identifiers\": {\r\n            \"apple_wallet_app\": {\r\n                \"sharingInstanceIdentifier\": \"string\",\r\n                \"provisioningCredentialIdentifier\": \"string\",\r\n                \"cardConfigurationIdentifier\": \"string\"\r\n            }\r\n        }\r\n    },\r\n    \"request_id\": \"fa93bc42-1960-4625-81bb-be6767a6e6ce\",\r\n    \"stamp\": \"2001-01-01T12:00:00\"\r\n}"
+                    }
+                  ]
+                },
+                {
+                  "name": "keycard.command.createKey (Google App)",
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          "\r",
+                          ""
+                        ],
+                        "type": "text/javascript",
+                        "packages": {},
+                        "requests": {}
+                      }
+                    },
+                    {
+                      "listen": "prerequest",
+                      "script": {
+                        "exec": [
+                          ""
+                        ],
+                        "type": "text/javascript",
+                        "packages": {},
+                        "requests": {}
+                      }
+                    }
+                  ],
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{$isoTimestamp}}\",\n    \"action\": \"keycard.command.createKey\",\n    \"payload\": {\n        \"key_type\": 7,\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\",\n        \"reservation_id\": \"{{reservationId}}\",\n        \"confirmation_id\": \"{{confirmationId}}\",\n        \"arrival\": \"{{arrival}}\",\n        \"departure\": \"{{departure}}\",\n        \"name\": \"John Doe\",\n        \"pass_data\": {\n            \"google_wallet\": {\n                \"membershipStatus\": \"\",\n                \"reservationNumber\": \"{{reservationId}}\"\n            }\n        },\n        \"provisioning_data\": {\n            \"type\": \"App\",\n            \"max_wallet_keys\": 0,\n            \"google_wallet_app\": {\n                \"nonce\": \"\"\n            }\n        }\n    }\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/command",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "command"
+                      ]
+                    }
+                  },
+                  "response": [
+                    {
+                      "name": "Request Successful",
+                      "originalRequest": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                          "mode": "raw",
+                          "raw": "",
+                          "options": {
+                            "raw": {
+                              "language": "json"
+                            }
+                          }
+                        },
+                        "url": {
+                          "raw": "{{base_url}}/command",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "command"
+                          ]
+                        }
+                      },
+                      "status": "OK",
+                      "code": 200,
+                      "_postman_previewlanguage": "Text",
+                      "header": [],
+                      "cookie": [],
+                      "body": "{\r\n    \"action\": \"keycard.command.createKey\",\r\n    \"code\": 0,\r\n    \"correlation_id\": \"aee852a6-284d-479d-bbe1-86ede3c9204d\",\r\n    \"description\": \"createKey command executed successfully: Reservation ID: XXXXX, Room: , KeyType: 7\",\r\n    \"end_user_message\": \"\",\r\n    \"id\": \"05315d55-70e2-4b7e-afdc-b5dd92b4893a\",\r\n    \"payload\": {\r\n        \"wallet_pass_identifiers\": {\r\n            \"google_wallet\": {\r\n                \"provisioningUrl\": \"string\"\r\n            }\r\n        }\r\n    },\r\n    \"request_id\": \"aee852a6-284d-479d-bbe1-86ede3c9204d\",\r\n    \"stamp\": \"2001-01-01T12:00:00\"\r\n}"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Reservation Management",
+      "item": [
+        {
+          "name": "Events",
+          "item": [
+            {
+              "name": "reservation.event.info (checkedin)",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{$isoTimestamp}}\",\n    \"action\": \"reservation.event.info\",\n    \"payload\": {\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\",\n        \"reservation_id\": \"{{reservationId}}\",\n        \"confirmation_id\": \"{{confirmationId}}\",\n        \"status\": \"checkedin\",\n        \"locator\": \"{{locator}}\",\n        \"room\": \"{{room}}\",\n        \"account\": \"{{accountid}}\",\n        \"arrival\": \"{{arrival}}\",\n        \"departure\": \"{{departure}}\",\n        \"extra_rooms\": [{{extra_rooms}}],\n        \"extra_access\": [{{exta_access}}],\n        \"level\": \"VIP\",\n        \"pax\": 1,\n        \"children\": 0,\n        \"booking_guests\": [\n            {\n                \"guest_id\": \"442123_1\",\n                \"guest_main\": true,\n                \"guest_adult\": true,\n                \"guest_account\": \"{{accountid}}_1\",\n                \"guest_title\": \"Mr.\",\n                \"guest_firstname\": \"John\",\n                \"guest_lastname\": \"Doe\",\n                \"guest_gender\": \"male\",\n                \"guest_level\": \"VIP\",\n                \"guest_nationality\": \"US\",\n                \"guest_language\": \"en\",\n                \"guest_birth_date\": \"1980-01-01\",\n                \"guest_email\": \"john.doe@example.com\",\n                \"guest_phone\": \"+1234567890\",\n                \"guest_allow_contact\": true,\n                \"guest_passport\": \"271234111\",\n                \"guest_identity_card\": \"33126423C\",\n                \"guest_address\": \"123 Main St\",\n                \"guest_city\": \"Anytown\",\n                \"guest_postal_code\": \"12345\",\n                \"guest_state\": \"CA\",\n                \"guest_country\": \"US\"\n            }\n        ],\n        \"notes_stay\": \"comming with one kids\",\n        \"notes_preferences\": \"king size bed, please\",\n        \"origin\": \"Spain\",\n        \"agency\": \"Booking\",\n        \"rate_plan\": \"AI\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/event",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "event"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "reservation.event.info (checkedout)",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{$isoTimestamp}}\",\n    \"action\": \"reservation.event.info\",\n    \"payload\": {\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\",\n        \"reservation_id\": \"{{reservationId}}\",\n        \"confirmation_id\": \"{{confirmationId}}\",\n        \"status\": \"checkedout\",\n        \"locator\": \"{{locator}}\",\n        \"room\": \"{{room}}\",\n        \"account\": \"{{accountid}}\",\n        \"arrival\": \"{{arrival}}\",\n        \"departure\": \"{{departure}}\",\n        \"extra_rooms\": [{{extra_rooms}}],\n        \"extra_access\": [{{exta_access}}],\n        \"level\": \"VIP\",\n        \"pax\": 1,\n        \"children\": 0,\n        \"booking_guests\": [\n            {\n                \"guest_id\": \"442123_1\",\n                \"guest_main\": true,\n                \"guest_adult\": true,\n                \"guest_account\": \"{{accountid}}_1\",\n                \"guest_title\": \"Mr.\",\n                \"guest_firstname\": \"John\",\n                \"guest_lastname\": \"Doe\",\n                \"guest_gender\": \"male\",\n                \"guest_level\": \"VIP\",\n                \"guest_nationality\": \"US\",\n                \"guest_language\": \"en\",\n                \"guest_birth_date\": \"1980-01-01\",\n                \"guest_email\": \"john.doe@example.com\",\n                \"guest_phone\": \"+1234567890\",\n                \"guest_allow_contact\": true,\n                \"guest_passport\": \"271234111\",\n                \"guest_identity_card\": \"33126423C\",\n                \"guest_address\": \"123 Main St\",\n                \"guest_city\": \"Anytown\",\n                \"guest_postal_code\": \"12345\",\n                \"guest_state\": \"CA\",\n                \"guest_country\": \"US\"\n            }\n        ],\n        \"notes_stay\": \"comming with one kids\",\n        \"notes_preferences\": \"king size bed, please\",\n        \"origin\": \"Spain\",\n        \"agency\": \"Booking\",\n        \"rate_plan\": \"AI\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/event",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "event"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "reservation.event.info (expected)",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{$isoTimestamp}}\",\n    \"action\": \"reservation.event.info\",\n    \"payload\": {\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\",\n        \"reservation_id\": \"{{reservationId}}\",\n        \"confirmation_id\": \"{{confirmationId}}\",\n        \"status\": \"expected\",\n        \"locator\": \"{{locator}}\",\n        \"room\": \"{{room}}\",\n        \"account\": \"{{accountid}}\",\n        \"arrival\": \"{{arrival}}\",\n        \"departure\": \"{{departure}}\",\n        \"level\": \"VIP\",\n        \"extra_rooms\": [{{extra_rooms}}],\n        \"extra_access\": [{{exta_access}}],\n        \"pax\": 1,\n        \"children\": 0,\n\n        \"booking_guests\": [\n            {\n                \"guest_id\": \"442123_1\",\n                \"guest_main\": true,\n                \"guest_adult\": true,\n                \"guest_account\": \"{{accountid}}_1\",\n                \"guest_title\": \"Mr.\",\n                \"guest_firstname\": \"John\",\n                \"guest_lastname\": \"Doe\",\n                \"guest_gender\": \"male\",\n                \"guest_level\": \"VIP\",\n                \"guest_nationality\": \"US\",\n                \"guest_language\": \"en\",\n                \"guest_birth_date\": \"1980-01-01\",\n                \"guest_email\": \"john.doe@example.com\",\n                \"guest_phone\": \"+1234567890\",\n                \"guest_allow_contact\": true,\n                \"guest_passport\": \"271234111\",\n                \"guest_identity_card\": \"33126423C\",\n                \"guest_address\": \"123 Main St\",\n                \"guest_city\": \"Anytown\",\n                \"guest_postal_code\": \"12345\",\n                \"guest_state\": \"CA\",\n                \"guest_country\": \"US\"\n            }\n        ],\n        \"notes_stay\": \"comming with one kids\",\n        \"notes_preferences\": \"king size bed, please\",\n        \"origin\": \"Spain\",\n        \"agency\": \"Booking\",\n        \"rate_plan\": \"AI\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/event",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "event"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "reservation.event.info (canceled)",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{$isoTimestamp}}\",\n    \"action\": \"reservation.event.info\",\n    \"payload\": {\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\",\n        \"reservation_id\": \"{{reservationId}}\",\n        \"confirmation_id\": \"{{confirmationId}}\",\n        \"status\": \"canceled\",\n        \"locator\": \"{{locator}}\",\n        \"room\": \"{{room}}\",\n        \"account\": \"{{accountid}}\",\n        \"arrival\": \"{{arrival}}\",\n        \"departure\": \"{{departure}}\",\n        \"extra_rooms\": [{{extra_rooms}}],\n        \"extra_access\": [{{exta_access}}],\n        \"level\": \"VIP\",\n        \"pax\": 1,\n        \"children\": 0,\n        \"booking_guests\": [\n            {\n                \"guest_id\": \"442123_1\",\n                \"guest_main\": true,\n                \"guest_adult\": true,\n                \"guest_account\": \"{{accountid}}_1\",\n                \"guest_title\": \"Mr.\",\n                \"guest_firstname\": \"John\",\n                \"guest_lastname\": \"Doe\",\n                \"guest_gender\": \"male\",\n                \"guest_level\": \"VIP\",\n                \"guest_nationality\": \"US\",\n                \"guest_language\": \"en\",\n                \"guest_birth_date\": \"1980-01-01\",\n                \"guest_email\": \"john.doe@example.com\",\n                \"guest_phone\": \"+1234567890\",\n                \"guest_allow_contact\": true,\n                \"guest_passport\": \"271234111\",\n                \"guest_identity_card\": \"33126423C\",\n                \"guest_address\": \"123 Main St\",\n                \"guest_city\": \"Anytown\",\n                \"guest_postal_code\": \"12345\",\n                \"guest_state\": \"CA\",\n                \"guest_country\": \"US\"\n            }\n        ],\n        \"notes_stay\": \"comming with one kids\",\n        \"notes_preferences\": \"king size bed, please\",\n        \"origin\": \"Spain\",\n        \"agency\": \"Booking\",\n        \"rate_plan\": \"AI\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/event",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "event"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "reservation.event.info (noshow)",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"{{$randomUUID}}\",\n    \"stamp\": \"{{$isoTimestamp}}\",\n    \"action\": \"reservation.event.info\",\n    \"payload\": {\n        \"chain\": \"{{chainid}}\",\n        \"property\": \"{{propertyId}}\",\n        \"reservation_id\": \"{{reservationId}}\",\n        \"confirmation_id\": \"{{confirmationId}}\",\n        \"status\": \"noshow\",\n        \"locator\": \"{{locator}}\",\n        \"room\": \"{{room}}\",\n        \"account\": \"{{accountid}}\",\n        \"arrival\": \"{{arrival}}\",\n        \"departure\": \"{{departure}}\",\n        \"extra_rooms\": [{{extra_rooms}}],\n        \"extra_access\": [{{exta_access}}],\n        \"level\": \"VIP\",\n        \"pax\": 1,\n        \"children\": 0,\n        \"booking_guests\": [\n            {\n                \"guest_id\": \"442123_1\",\n                \"guest_main\": true,\n                \"guest_adult\": true,\n                \"guest_account\": \"{{accountid}}_1\",\n                \"guest_title\": \"Mr.\",\n                \"guest_firstname\": \"John\",\n                \"guest_lastname\": \"Doe\",\n                \"guest_gender\": \"male\",\n                \"guest_level\": \"VIP\",\n                \"guest_nationality\": \"US\",\n                \"guest_language\": \"en\",\n                \"guest_birth_date\": \"1980-01-01\",\n                \"guest_email\": \"john.doe@example.com\",\n                \"guest_phone\": \"+1234567890\",\n                \"guest_allow_contact\": true,\n                \"guest_passport\": \"271234111\",\n                \"guest_identity_card\": \"33126423C\",\n                \"guest_address\": \"123 Main St\",\n                \"guest_city\": \"Anytown\",\n                \"guest_postal_code\": \"12345\",\n                \"guest_state\": \"CA\",\n                \"guest_country\": \"US\"\n            }\n        ],\n        \"notes_stay\": \"comming with one kids\",\n        \"notes_preferences\": \"king size bed, please\",\n        \"origin\": \"Spain\",\n        \"agency\": \"Booking\",\n        \"rate_plan\": \"AI\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/event",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "event"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Room Management",
+      "item": [
+        {
+          "name": "Events",
+          "item": [
+            {
+              "name": "room.event.info",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n    \"id\": string,\r\n   \"stamp\": YYYY-MM-ddTHH:mm:ssZ,\r\n    \"action\": \"room.event.rs\",\r\n    \"payload\": {\r\n        \"occupation_status\": string,\r\n        \"hsk_status\": string,\r\n        \"room\": string,\r\n        \"property\": string\r\n    }\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}",
+                  "host": [
+                    "{{baseURL}}"
+                  ]
+                }
+              },
+              "response": [
+                {
+                  "name": "room.event.info",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\r\n    \"id\": \"123e4567-e89b-12d3-a456-426614174000\",\r\n    \"stamp\": \"2025-02-09T12:34:56Z\",\r\n     \"action\": \"room.event.info\",\r\n    \"payload\": {\r\n        \"arrival\": \"2025-02-09T14:34:56Z\",\r\n\t\t\"booking_guests\": [\r\n\t\t\t{\r\n\t\t\t\t\"guest_firstname\": \"John\",\r\n\t\t\t\t\"guest_lastname\": \"Doe\",\r\n\t\t\t\t\"guest_birthdate\": \"2025-01-09\"\r\n\t\t\t},\r\n\t\t\t{\r\n\t\t\t\t\"guest_firstname\": \"Jane\",\r\n\t\t\t\t\"guest_lastname\": \"Smith\",\r\n\t\t\t\t\"guest_birthdate\": \"2025-01-14\"\r\n\t\t\t}\r\n\t\t],\r\n\t\t\"booking_notes\": \"Early check-in requested.\",\r\n\t\t\"customer_waiting\": true,\r\n\t\t\"departure\": \"2025-02-11T14:34:56Z\",\r\n\t\t\"do_not_disturb\": true,\r\n        \"room\": \"101\",\r\n        \"property\": \"{{propertyId}}\",\r\n        \"hsk_status\": \"clean\",\r\n\t\t\"late_checkout\": true,\r\n\t\t\"late_checkout_time\": \"14:00\",\r\n\t\t\"leaving\": false,\r\n\t\t\"next_booking_id\": \"booking-790\",\r\n\t\t\"next_booking_notes\": \"VIP guest.\",\r\n\t\t\"next_rate_plan\": \"HB\",\r\n\t\t\"occupation_status\": \"checkedin\",\r\n\t\t\"pax_adults\": 2,\r\n\t\t\"pax_children\": 1,\r\n\t\t\"rate_plan\": \"BB\",\r\n\t\t\"due_in\": false,\r\n\t\t\"due_in_time\": \"12:00\"\r\n    }\r\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{vc_event_url}}",
+                      "host": [
+                        "{{vc_event_url}}"
+                      ]
+                    }
+                  },
+                  "_postman_previewlanguage": "Text",
+                  "header": [],
+                  "cookie": [],
+                  "body": ""
+                }
+              ]
+            },
+            {
+              "name": "room.event.dnd",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n    \"id\": string,\r\n   \"stamp\": YYYY-MM-ddTHH:mm:ssZ,\r\n    \"action\": \"room.event.dnd\",\r\n    \"payload\": {\r\n        \"room\": string,\r\n        \"property\": string,\r\n        \"do_not_disturb\": boolean\r\n    }\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}",
+                  "host": [
+                    "{{baseURL}}"
+                  ]
+                }
+              },
+              "response": [
+                {
+                  "name": "room.event.dnd",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\r\n    \"id\": \"123e4567-e89b-12d3-a456-426614174000\",\r\n    \"stamp\": \"2025-02-09T12:34:56Z\",\r\n     \"action\": \"room.event.dnd\",\r\n    \"payload\": {\r\n        \"room\": \"101\",\r\n        \"property\": \"{{propertyId}}\",\r\n        \"do_not_disturb\": false\r\n    }\r\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{vc_event_url}}",
+                      "host": [
+                        "{{vc_event_url}}"
+                      ]
+                    }
+                  },
+                  "_postman_previewlanguage": "Text",
+                  "header": [],
+                  "cookie": [],
+                  "body": ""
+                }
+              ]
+            },
+            {
+              "name": "wake.event.clear",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"string\",\n    \"stamp\": \"YYYY-MM-ddTHH:mm:ssZ\",\n    \"action\": \"wake.event.clear\",\n    \"payload\": {\n        \"date\": \"YYYY-MM-ddTHH:mm:ssZ\",\n        \"property\": \"string\",\n        \"room\": \"string\",\n        \"wake_uid\": \"string\",\n        \"wake_date\": \"YYYY-MM-ddTHH:mm:ssZ\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{vc_event_url}}",
+                  "host": [
+                    "{{vc_event_url}}"
+                  ]
+                }
+              },
+              "response": [
+                {
+                  "name": "wake.event.clear",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n    \"id\": \"123e4567-e89b-12d3-a456-426614174000\",\n    \"stamp\": \"2025-02-09T12:34:56Z\",\n    \"action\": \"wake.event.clear\",\n    \"payload\": {\n        \"date\": \"2025-02-09T12:34:56Z\",\n        \"property\": \"{{propertyId}}\",\n        \"room\": \"P2\",\n        \"wake_uid\": \"f9f09b3f-adaf-4092-88e2-cd2bf13272ba\",\n        \"wake_date\": \"2025-04-03T22:40:52.000Z\"\n    }\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{vc_event_url}}",
+                      "host": [
+                        "{{vc_event_url}}"
+                      ]
+                    }
+                  },
+                  "_postman_previewlanguage": "Text",
+                  "header": [],
+                  "cookie": [
+                    {
+                      "expires": "Invalid Date",
+                      "domain": "",
+                      "path": ""
+                    }
+                  ],
+                  "body": ""
+                }
+              ]
+            },
+            {
+              "name": "wake.event.set",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"string\",\n    \"stamp\": \"YYYY-MM-ddTHH:mm:ssZ\",\n    \"action\": \"wake.event.set\",\n    \"payload\": {\n        \"date\": \"YYYY-MM-ddTHH:mm:ssZ\",\n        \"property\": \"string\",\n        \"room\": \"string\",\n        \"wake_uid\": \"string\",\n        \"wake_date\": \"YYYY-MM-ddTHH:mm:ssZ\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{vc_event_url}}",
+                  "host": [
+                    "{{vc_event_url}}"
+                  ]
+                }
+              },
+              "response": [
+                {
+                  "name": "wake.event.set",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n    \"id\": \"123e4567-e89b-12d3-a456-426614174000\",\n    \"stamp\": \"2025-02-09T12:34:56Z\",\n    \"action\": \"wake.event.set\",\n    \"payload\": {\n        \"date\": \"2025-02-09T12:34:56Z\",\n        \"property\": \"{{propertyId}}\",\n        \"room\": \"P2\",\n        \"wake_uid\": \"f9f09b3f-adaf-4092-88e2-cd2bf13272ba\",\n        \"wake_date\": \"2025-04-03T22:40:52.000Z\"\n    }\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{vc_event_url}}",
+                      "host": [
+                        "{{vc_event_url}}"
+                      ]
+                    }
+                  },
+                  "_postman_previewlanguage": "Text",
+                  "header": [],
+                  "cookie": [
+                    {
+                      "expires": "Invalid Date",
+                      "domain": "",
+                      "path": ""
+                    }
+                  ],
+                  "body": ""
+                }
+              ]
+            },
+            {
+              "name": "wake.event.fail",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"string\",\n    \"stamp\": \"YYYY-MM-ddTHH:mm:ssZ\",\n    \"action\": \"wake.event.fail\",\n    \"payload\": {\n        \"date\": \"YYYY-MM-ddTHH:mm:ssZ\",\n        \"property\": \"string\",\n        \"room\": \"string\",\n        \"wake_uid\": \"string\",\n        \"wake_date\": \"YYYY-MM-ddTHH:mm:ssZ\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{vc_event_url}}",
+                  "host": [
+                    "{{vc_event_url}}"
+                  ]
+                }
+              },
+              "response": [
+                {
+                  "name": "wake.event.fail",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n    \"id\": \"123e4567-e89b-12d3-a456-426614174000\",\n    \"stamp\": \"2025-02-09T12:34:56Z\",\n    \"action\": \"wake.event.fail\",\n    \"payload\": {\n        \"date\": \"2025-02-09T12:34:56Z\",\n        \"property\": \"{{propertyId}}\",\n        \"room\": \"P2\",\n        \"wake_uid\": \"f9f09b3f-adaf-4092-88e2-cd2bf13272ba\",\n        \"wake_date\": \"2025-04-03T22:40:52.000Z\"\n    }\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{vc_event_url}}",
+                      "host": [
+                        "{{vc_event_url}}"
+                      ]
+                    }
+                  },
+                  "_postman_previewlanguage": "Text",
+                  "header": [],
+                  "cookie": [],
+                  "body": ""
+                }
+              ]
+            },
+            {
+              "name": "wake.event.executed",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"string\",\n    \"stamp\": \"YYYY-MM-ddTHH:mm:ssZ\",\n    \"action\": \"wake.event.executed\",\n    \"payload\": {\n        \"date\": \"YYYY-MM-ddTHH:mm:ssZ\",\n        \"property\": \"string\",\n        \"room\": \"string\",\n        \"wake_uid\": \"string\",\n        \"wake_date\": \"YYYY-MM-ddTHH:mm:ssZ\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{vc_event_url}}",
+                  "host": [
+                    "{{vc_event_url}}"
+                  ]
+                }
+              },
+              "response": [
+                {
+                  "name": "wake.event.executed",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n    \"id\": \"123e4567-e89b-12d3-a456-426614174000\",\n    \"stamp\": \"2025-02-09T12:34:56Z\",\n    \"action\": \"wake.event.executed\",\n    \"payload\": {\n        \"date\": \"2025-02-09T12:34:56Z\",\n        \"property\": \"{{propertyId}}\",\n        \"room\": \"P2\",\n        \"wake_uid\": \"f9f09b3f-adaf-4092-88e2-cd2bf13272ba\",\n        \"wake_date\": \"2025-04-03T22:40:52.000Z\"\n    }\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{vc_event_url}}",
+                      "host": [
+                        "{{vc_event_url}}"
+                      ]
+                    }
+                  },
+                  "_postman_previewlanguage": "Text",
+                  "header": [],
+                  "cookie": [],
+                  "body": ""
+                }
+              ]
+            },
+            {
+              "name": "room.event.rs",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n    \"id\": string,\r\n   \"stamp\": YYYY-MM-ddTHH:mm:ssZ,\r\n    \"action\": \"room.event.rs\",\r\n    \"payload\": {\r\n        \"occupation_status\": string,\r\n        \"hsk_status\": string,\r\n        \"room\": string,\r\n        \"property\": string\r\n    }\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}",
+                  "host": [
+                    "{{baseURL}}"
+                  ]
+                }
+              },
+              "response": [
+                {
+                  "name": "room.event.rs",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\r\n    \"id\": \"123e4567-e89b-12d3-a456-426614174000\",\r\n    \"stamp\": \"2025-02-09T12:34:56Z\",\r\n     \"action\": \"room.event.rs\",\r\n    \"payload\": {\r\n        \"room\": \"101\",\r\n        \"property\": \"{{propertyId}}\",\r\n        \"hsk_status\": \"clean\"\r\n    }\r\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{vc_event_url}}",
+                      "host": [
+                        "{{vc_event_url}}"
+                      ]
+                    }
+                  },
+                  "_postman_previewlanguage": "Text",
+                  "header": [],
+                  "cookie": [],
+                  "body": ""
+                }
+              ]
+            },
+            {
+              "name": "call.event.post",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"id\": \"string\",\n    \"stamp\": \"YYYY-MM-ddTHH:mm:ssZ\",\n    \"action\": \"call.event.post\",\n    \"payload\": {\n        \"date\": \"YYYY-MM-ddTHH:mm:ssZ\",\n        \"type\": \"string\",\n        \"property\": \"string\",\n        \"address\": \"string\",\n        \"room\": \"string\",\n        \"caller\": \"string\",\n        \"called\": \"string\",\n        \"duration\": \"string\",\n        \"cost\": \"string\"\n    }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}",
+                  "host": [
+                    "{{baseURL}}"
+                  ]
+                }
+              },
+              "response": [
+                {
+                  "name": "call.event.post (from PBX)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n    \"id\": \"123e4567-e89b-12d3-a456-426614174000\",\n    \"stamp\": \"2025-02-09T12:34:56Z\",\n    \"action\": \"call.event.post\",\n    \"payload\": {\n        \"date\": \"2025-02-09T12:34:56Z\",\n        \"type\": \"I\",\n        \"property\": \"{{propertyId}}\",\n        \"address\": \"pbx666\",\n        \"room\": \"room1\",\n        \"caller\": \"943005500\",\n        \"called\": \"001\",\n        \"duration\": \"00:03:49\",\n        \"cost\": \"2.37\"\n    }\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{vc_event_url}}",
+                      "host": [
+                        "{{vc_event_url}}"
+                      ]
+                    }
+                  },
+                  "_postman_previewlanguage": "Text",
+                  "header": [],
+                  "cookie": [
+                    {
+                      "expires": "Invalid Date",
+                      "domain": "",
+                      "path": ""
+                    }
+                  ],
+                  "body": ""
+                },
+                {
+                  "name": "call.event.post (to PMS)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n    \"id\": \"123e4567-e89b-12d3-a456-426614174000\",\n    \"stamp\": \"2025-02-09T12:34:56Z\",\n    \"action\": \"call.event.post\",\n    \"payload\": {\n        \"date\": \"2025-02-09T12:34:56Z\",\n        \"type\": \"O\",\n        \"room\": \"room2\",\n        \"caller\": \"002\",\n        \"called\": \"676003399\",\n        \"duration\": \"00:01:24\",\n        \"cost\": \"0.78\"\n    }\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{vc_event_url}}",
+                      "host": [
+                        "{{vc_event_url}}"
+                      ]
+                    }
+                  },
+                  "_postman_previewlanguage": "Text",
+                  "header": [],
+                  "cookie": [],
+                  "body": ""
+                }
+              ]
+            },
+            {
+              "name": "charge.event.post",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n    \"id\": \"string\",\r\n   \"stamp\": \"YYYY-MM-ddTHH:mm:ssZ\",\r\n    \"action\": \"charge.event.post\",\r\n    \"payload\": {\r\n        \"date\": \"YYYY-MM-ddTHH:mm:ssZ\",\r\n        \"type\": \"string\",\r\n        \"reservation_id\": \"string\",\r\n        \"confirmation_id\": \"string\",\r\n        \"property\": \"string\",\r\n        \"room\": \"string\",\r\n        \"account\": \"string\",\r\n        \"code\": \"string\",\r\n        \"description\": \"string\",\r\n        \"units\": \"int\",\r\n        \"duration\": \"string\",\r\n        \"cost\": \"string\"\r\n    }\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseURL}}",
+                  "host": [
+                    "{{baseURL}}"
+                  ]
+                }
+              },
+              "response": [
+                {
+                  "name": "charge.event.post",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\r\n    \"id\": \"123e4567-e89b-12d3-a456-426614174000\",\r\n    \"stamp\": \"2025-02-09T12:34:56Z\",\r\n    \"action\": \"charge.event.post\",\r\n    \"payload\": {\r\n        \"date\": \"2025-02-09T12:34:56Z\",\r\n        \"type\": \"pbx\",\r\n        \"reservation_id\": \"{{reservationId}}\",\r\n        \"confirmation_id\": \"{{confirmationId}}\",\r\n        \"property\": \"{{propertyId}}\",\r\n        \"room\": \"room1\",\r\n        \"account\": \"1234\",\r\n        \"code\": \"TLF1\",\r\n        \"description\": \"Llamada de telefono\",\r\n        \"units\": 1,\r\n        \"duration\": \"05:00\",\r\n        \"cost\": \"3.00\"\r\n    }\r\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{vc_event_url}}",
+                      "host": [
+                        "{{vc_event_url}}"
+                      ]
+                    }
+                  },
+                  "_postman_previewlanguage": "Text",
+                  "header": [],
+                  "cookie": [],
+                  "body": ""
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "auth": {
+    "type": "basic",
+    "basic": [
+      {
+        "key": "password",
+        "value": "{{password}}",
+        "type": "string"
+      },
+      {
+        "key": "username",
+        "value": "{{username}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    }
+  ]
+}

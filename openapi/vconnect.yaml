@@ -1,0 +1,4440 @@
+openapi: 3.0.3
+
+info:
+  title: VConnect Public API
+  version: 1.0.0
+  description: |
+    VConnect integration API for hotel property management systems and connected hotel equipment.
+
+    ---
+
+    ## Architecture: inbound & outbound
+
+    VConnect is a **middleware** — it sits between hotel systems and connects them.
+    It does not expose a direct integration per system; instead, it normalises and routes
+    messages between heterogeneous systems on behalf of every party.
+
+    Every section in this documentation has two sides:
+
+    | Direction | Meaning | Who implements it |
+    |-----------|---------|-------------------|
+    | **Inbound** | Your system sends a message *to* VConnect | The system initiating the action (PMS, housekeeping app, PBX…) |
+    | **Outbound** | VConnect sends a processed message *to* your system | The system consuming the result (DLS, IPTV, guest app…) |
+
+    **When integrating, you only need to implement the directions that apply to your system.**
+    A system may be purely a sender (inbound only), purely a receiver (outbound only), or both.
+
+    > **Example — Door Locking System (DLS)**
+    >
+    > The DLS does not send reservation events to VConnect.
+    > It *receives* them: when the PMS sends a `reservation.event.info` inbound,
+    > VConnect compares it against the stored state and — if the state has changed —
+    > forwards the corresponding processed event outbound to the DLS.
+    > The DLS only needs to implement the **Outbound** side of Reservation Management.
+
+    > **Example — PMS**
+    >
+    > The PMS sends reservation lifecycle changes and key requests to VConnect.
+    > It does not need to consume outbound events.
+    > The PMS only needs to implement the **Inbound** side of Reservation Management
+    > and Access Key.
+
+    Use the **Quick reference by system type** table below to identify which sections
+    and directions are relevant to your integration.
+
+    ---
+
+    ## Date and time format
+
+    All timestamps in this API use **ISO 8601** format. UTC is the preferred and
+    recommended encoding:
+
+    ```
+    2024-06-15T14:30:00Z           ← UTC (preferred)
+    2024-06-15T14:30:00+02:00      ← UTC offset (accepted)
+    ```
+
+    Using UTC avoids ambiguity during daylight saving transitions and simplifies
+    log correlation across systems in different time zones. VConnect accepts
+    UTC-offset timestamps when UTC is not available on the sending system.
+
+    ---
+
+    ## Quick reference by system type
+
+    Not all operations are relevant to every integration. Find your system below to
+    identify which sections to focus on.
+
+    | Section | DLS | PMS | IPTV | PBX | Guest App | Housekeeping |
+    |---------|-----|-----|------|-----|-----------|--------------|
+    | **Key Management Inbound** | | ✓ | | | ✓ | |
+    | **Key Management Outbound** | ✓ | | | | | |
+    | **Reservation Management Inbound** | | ✓ | | | ✓ | |
+    | **Reservation Management Outbound** | ✓ | | ✓ | ✓ | ✓ | ✓ |
+    | **Room Management Inbound** | | | ✓ | ✓ | ✓ | ✓ |
+    | **Room Management Outbound** | | ✓ | | | ✓ | |
+
+    **DLS — Door Locking System**
+    Receives key creation and management commands via the PMS. Consumes reservation
+    lifecycle events (checkin, checkout, move) from **Reservation Events Outbound**
+    to keep key validity in sync with the guest's stay.
+
+    **PMS — Property Management System**
+    Initiates key requests via **Access Key** and notifies VConnect of all reservation
+    changes via **Reservation Events Inbound**. VConnect handles state comparison and
+    routing to connected systems — the PMS only needs to send the current state.
+
+    **IPTV System**
+    Consumes **Reservation Events Outbound** (checkin/checkout) to display welcome
+    screens and personalised content. Posts TV usage costs via **Charges** and can
+    manage wake-up calls set through the TV interface via **Wake Up Calls**.
+
+    **PBX / Telephony System**
+    Consumes **Reservation Events Outbound** (checkin/checkout) to enable or disable
+    the room phone. Posts call charges via **Charges** and reports wake-up call
+    lifecycle events (executed, failed, cleared) via **Wake Up Calls**.
+
+    **Guest App**
+    Receives mobile keys and wallet passes (Apple Wallet, Google Wallet) via **Access Key**.
+    Consumes **Reservation Events Outbound** (checkin/checkout) for in-app personalisation.
+    Full scope subject to integration requirements.
+
+    **Housekeeping / Room Automation**
+    Reports room status changes (do-not-disturb, housekeeping status, occupation)
+    to VConnect via **Room Events**. Also consumes **Reservation Events Outbound**
+    to track expected arrivals, current occupancy, and
+    departures — enabling room assignment planning and cleaning prioritisation.
+
+    ---
+
+    ## How this API works
+
+    All operations are sent as JSON over two HTTP endpoints:
+
+    | Endpoint | Purpose |
+    |----------|---------|
+    | `POST /command` | Synchronous — send a request, get the result immediately |
+    | `POST /event` | Asynchronous — send a notification, receive only an acknowledgement (`200 OK`) |
+
+    Every request shares a common envelope — the `action` field identifies the
+    operation and determines how `payload` is interpreted:
+
+    ```json
+    {
+      "id":      "<client-generated UUID>",
+      "stamp":   "<ISO 8601 timestamp>",
+      "action":  "<operation name>",
+      "payload": { }
+    }
+    ```
+
+    ## Authentication
+
+    All requests use HTTP Basic Authentication. Credentials (username and password) and baseURL
+    are provisioned by VConnect per integration partner.
+
+    ## Response codes
+
+    A successful request should return HTTP **200**. Check the `code` field in the response body:
+    `0` means success — any other value is a logical error described in `description`.
+
+    Common HTTP error codes:
+
+    | Code | Meaning |
+    |------|---------|
+    | `400` | Bad request — the request body is malformed or a required field is missing |
+    | `401` | Unauthorized — credentials are missing or incorrect |
+    | `403` | Forbidden — credentials are valid but do not have access to the requested resource |
+    | `404` | Not found — the endpoint path does not exist |
+
+x-tagGroups:
+  - name: Access Key
+    tags:
+      - Key Management Inbound
+      - Key Management Outbound
+  - name: Reservation Management
+    tags:
+      - Reservation Events Inbound
+      - Reservation Events Outbound  # add "Reservation Commands" here when needed
+  - name: Room Management
+    tags:
+      - Room Events Inbound
+      - Room Events Outbound       # add "Room Commands" here when needed
+
+servers:
+  - url: '{baseUrl}'
+    variables:
+      baseUrl:
+        default: https://api.vconnect.example.com
+        description: Full base URL — provided by your VConnect integration contact
+
+tags:
+  - name: Key Management Inbound
+    description: |
+      **PMS → VConnect.** Create and manage guest keys of any type: physical RFID keycards,
+      mobile keys, and wallet passes (Apple Wallet, Google Wallet).
+
+      **Real endpoint:** `POST {baseUrl}/command`
+
+      ---
+
+      ## Physical Card
+
+      Encode and read physical RFID keycards at an encoder device.
+
+      | Operation | Description |
+      |-----------|-------------|
+      | **Create key** (`key_type: 2`) | Encodes a new keycard for a room. Requires an encoder device. |
+      | **Read key** | Reads the data from a card placed in the encoder. |
+
+      Use **Get encoders** to discover the encoder identifiers available for the property.
+
+      ## Mobile Key
+
+      Deliver a digital key to the guest's mobile device via push notification.
+
+      | Operation | Description |
+      |-----------|-------------|
+      | **Create key** (`key_type: 3`) | Sends the key to the guest's device using the provided `endpoint` identifier. |
+
+      ## Wallet Provisioning
+
+      Provision keys into Apple Wallet or Google Wallet.
+
+      | Operation | Description |
+      |-----------|-------------|
+      | **Create key — Apple Wallet (web)** (`key_type: 6`) | Returns a JWS token for browser-based provisioning. |
+      | **Create key — Apple Wallet (app)** (`key_type: 6`) | Returns PassKit identifiers for SDK-based provisioning. |
+      | **Create key — Google Wallet (web)** (`key_type: 7`) | Returns a provisioning URL for the redirect flow. Requires a Google ID token. |
+      | **Create key — Google Wallet (app)** (`key_type: 7`) | Returns a provisioning URL for the Google Wallet SDK. Requires a nonce. |
+
+      ## General
+
+      Utility operations for discovering property configuration.
+
+      | Operation | Description |
+      |-----------|-------------|
+      | **Get encoders** | Returns available encoder identifiers — use as `card_encoder` when creating or reading physical keys. |
+      | **Get doors** | Returns configured access points — use as `extra_access` values when creating keys. |
+      | **Update additional access** | Updates room and access area assignments on an active reservation without re-encoding the card. |
+
+  - name: Key Management Outbound
+    description: |
+      **VConnect → External System (DLS).** Commands that VConnect forwards to the door
+      locking system after receiving them from the PMS.
+
+      VConnect acts as a pass-through for these operations — the payload received from
+      the PMS is forwarded to the DLS without transformation. Your DLS must expose an
+      HTTP endpoint to receive these POST requests; the URL is configured per integration
+      in VConnect.
+
+  - name: Reservation Events Inbound
+    description: |
+      **PMS → VConnect.** Send reservation lifecycle changes to VConnect using a single
+      normalized action: `reservation.event.info`. Always send the full reservation payload —
+      VConnect handles the state comparison and routing internally.
+
+      **Real endpoint:** `POST {baseUrl}/event`
+
+      ## How it works
+
+      When VConnect receives a `reservation.event.info`:
+
+      1. It compares the incoming payload against the reservation state it has stored.
+      2. If **nothing has changed** — the message is discarded silently. No outbound event is sent.
+      3. If **something has changed** — VConnect determines the appropriate processed event
+         and forwards it to the connected external system (see **Reservation Outbound**).
+
+      This means you can safely send `reservation.event.info` on every PMS change without
+      worrying about duplicates. VConnect acts as the deduplication and routing layer.
+
+      ## Inbound status → Outbound event mapping
+
+      | Status | Condition | VConnect sends to external system |
+      |--------|-----------|-----------------------------------|
+      | `expected` | New reservation | `reservation.event.create` |
+      | `expected` | Room changed | `reservation.event.move` |
+      | `expected` | Other data changed | `reservation.event.update` |
+      | `checkedin` | State change detected | `reservation.event.checkin` |
+      | `checkedout` | State change detected | `reservation.event.checkout` |
+      | `canceled` | State change detected | `reservation.event.cancel` |
+      | `noshow` | State change detected | `reservation.event.noshow` |
+
+  - name: Reservation Events Outbound
+    description: |
+      **VConnect → External System.** Events that VConnect sends to your system
+      after processing an inbound `reservation.event.info`. Your system must expose
+      an HTTP endpoint to receive these POST requests — the URL is configured per
+      integration in VConnect.
+
+      VConnect only sends an event if the reservation state has actually changed.
+      Duplicate or unchanged payloads are discarded silently.
+
+  - name: Room Events Inbound
+    description: |
+      **Systems → VConnect.** Hotel systems report status changes to VConnect. Covers
+      room occupation and housekeeping, do-not-disturb, wake-up call lifecycle,
+      telephone call records, and charge posting.
+
+      **Real endpoint:** `POST {baseUrl}/event`
+
+  - name: Room Events Outbound
+    description: |
+      **VConnect → External System.** Events that VConnect forwards after receiving
+      them from hotel systems. VConnect acts as a pass-through — the payload received
+      is forwarded without transformation.
+
+      Your system must expose an HTTP endpoint to receive these POST requests; the URL
+      is configured per integration in VConnect.
+
+security:
+  - basicAuth: []
+
+paths:
+
+  # ─── Key Management Commands ─────────────────────────────────────────────────
+
+  /command/createKey/physical:
+    post:
+      tags:
+        - Key Management Inbound
+      summary: Create key — physical card
+      operationId: createKeyPhysical
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/command` — `action: keycard.command.createKey`
+
+        Creates a physical RFID keycard for a room (`key_type: 2`). Requires an encoder
+        device — use **Get encoders** to discover available encoder identifiers for the property.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/command \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afa1",
+                "stamp": "2024-06-15T14:30:00+02:00",
+                "action": "keycard.command.createKey",
+                "payload": {
+                  "key_type": 2,
+                  "main": true,
+                  "card_encoder": "ENC-001",
+                  "cards_qty": 1,
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "room": "101",
+                  "arrival": "2024-06-15T15:00:00+02:00",
+                  "departure": "2024-06-17T12:00:00+02:00",
+                  "name": "John Doe",
+                  "email": "john.doe@example.com",
+                  "extra_rooms": [],
+                  "extra_access": [],
+                  "keytrack1": "",
+                  "keytrack2": ""
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.createKey
+                    payload:
+                      type: object
+                      description: Physical keycard payload (`key_type=2`)
+                      required:
+                        - key_type
+                        - chain
+                        - property
+                        - reservation_id
+                        - confirmation_id
+                        - arrival
+                        - departure
+                        - card_encoder
+                        - room
+                        - extra_rooms
+                        - extra_access
+                        - main
+                      properties:
+                        key_type:
+                          type: integer
+                          enum:
+                            - 2
+                          description: Key type — `2` for physical card
+                        main:
+                          type: boolean
+                          description: True if this is the primary key for the room
+                          default: true
+                        card_encoder:
+                          type: string
+                          description: Encoder device id — obtain from **Get encoders**
+                        cards_qty:
+                          type: integer
+                          description: Number of cards to encode in one operation
+                          default: 1
+                          minimum: 1
+                        chain:
+                          type: string
+                          description: Hotel chain identifier
+                        property:
+                          type: string
+                          description: Property identifier within the chain
+                        reservation_id:
+                          type: string
+                          description: PMS reservation identifier
+                        confirmation_id:
+                          type: string
+                          description: PMS confirmation number
+                        room:
+                          type: string
+                          description: Primary room number
+                        arrival:
+                          type: string
+                          description: Guest arrival date-time (ISO 8601)
+                          example: '2024-06-15T15:00:00+02:00'
+                        departure:
+                          type: string
+                          description: Guest departure date-time (ISO 8601)
+                          example: '2024-06-17T12:00:00+02:00'
+                        name:
+                          type: string
+                          description: Guest full name
+                          example: John Doe
+                        email:
+                          type: string
+                          format: email
+                          description: Guest email address
+                        extra_rooms:
+                          type: array
+                          description: Additional room numbers to include on this key
+                          items:
+                            type: string
+                        extra_access:
+                          type: array
+                          description: Additional access area identifiers — obtain from **Get doors**
+                          items:
+                            type: string
+                        keytrack1:
+                          type: string
+                          description: Optional magnetic stripe track 1 data
+                        keytrack2:
+                          type: string
+                          description: Optional magnetic stripe track 2 data
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa1
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.createKey
+              payload:
+                key_type: 2
+                main: true
+                card_encoder: ENC-001
+                cards_qty: 1
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                room: '101'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                name: John Doe
+                email: john.doe@example.com
+                extra_rooms: []
+                extra_access: []
+                keytrack1: ''
+                keytrack2: ''
+      responses:
+        '200':
+          description: Key created — check `code` for logical errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResponse'
+              example:
+                action: keycard.command.createKey
+                code: 0
+                correlation_id: 3e651ccb-fb4b-4f2a-940b-04a07988f694
+                description: 'createKey command executed successfully: Reservation ID: 12345, Room: 101, KeyType: 2'
+                end_user_message: ''
+                id: 47673483-0035-44a2-a062-dbf26420273d
+                request_id: 3e651ccb-fb4b-4f2a-940b-04a07988f694
+                stamp: '2024-06-15T14:30:01+02:00'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /command/createKey/mobile:
+    post:
+      tags:
+        - Key Management Inbound
+      summary: Create key — mobile
+      operationId: createKeyMobile
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/command` — `action: keycard.command.createKey`
+
+        Creates a mobile key (`key_type: 3`). Delivers the key via push notification to the
+        guest's device using the provided `endpoint` identifier.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/command \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                "stamp": "2024-06-15T14:30:00+02:00",
+                "action": "keycard.command.createKey",
+                "payload": {
+                  "key_type": 3,
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "arrival": "2024-06-15T15:00:00+02:00",
+                  "departure": "2024-06-17T12:00:00+02:00",
+                  "endpoint": "device-endpoint-id",
+                  "name": "John Doe",
+                  "email": "john.doe@example.com",
+                  "auth_user": null,
+                  "auth_password": null,
+                  "authorization": null,
+                  "label": "",
+                  "description": ""
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.createKey
+                    payload:
+                      $ref: '#/components/schemas/CreateKeyMobilePayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.createKey
+              payload:
+                key_type: 3
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                endpoint: device-endpoint-id
+                name: John Doe
+                email: john.doe@example.com
+                auth_user: null
+                auth_password: null
+                authorization: null
+                label: ''
+                description: ''
+      responses:
+        '200':
+          description: Key created — check `code` for logical errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResponse'
+              example:
+                action: keycard.command.createKey
+                code: 0
+                correlation_id: 3e651ccb-fb4b-4f2a-940b-04a07988f694
+                description: 'createKey command executed successfully: Reservation ID: 12345, Room: , KeyType: 3'
+                end_user_message: ''
+                id: 47673483-0035-44a2-a062-dbf26420273d
+                request_id: 3e651ccb-fb4b-4f2a-940b-04a07988f694
+                stamp: '2024-06-15T14:30:01Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /command/createKey/appleWalletWeb:
+    post:
+      tags:
+        - Key Management Inbound
+      summary: Create key — Apple Wallet (web)
+      operationId: createKeyAppleWalletWeb
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/command` — `action: keycard.command.createKey`
+
+        Creates an Apple Wallet pass via the web flow (`key_type: 6`, `provisioning_data.type: Web`).
+        Returns a JWS token that your frontend uses to provision the pass into Apple Wallet.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/command \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afa7",
+                "stamp": "2024-06-15T14:30:00+02:00",
+                "action": "keycard.command.createKey",
+                "payload": {
+                  "key_type": 6,
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "arrival": "2024-06-15T15:00:00+02:00",
+                  "departure": "2024-06-17T12:00:00+02:00",
+                  "name": "John Doe",
+                  "pass_data": {
+                    "apple_wallet": {
+                      "membershipStatus": "Gold",
+                      "reservationNumber": "12345",
+                      "memberNumber": "member42",
+                      "checkinUrl": "https://hotel.example.com/checkin",
+                      "name": "John Doe"
+                    }
+                  },
+                  "provisioning_data": {
+                    "type": "Web",
+                    "max_wallet_keys": 0
+                  }
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.createKey
+                    payload:
+                      $ref: '#/components/schemas/CreateKeyAppleWalletWebPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa7
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.createKey
+              payload:
+                key_type: 6
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                name: John Doe
+                pass_data:
+                  apple_wallet:
+                    membershipStatus: Gold
+                    reservationNumber: '12345'
+                    memberNumber: member42
+                    checkinUrl: 'https://hotel.example.com/checkin'
+                    name: John Doe
+                provisioning_data:
+                  type: Web
+                  max_wallet_keys: 0
+      responses:
+        '200':
+          description: Key created — check `code` for logical errors. Response includes a JWS token in `payload.wallet_pass_identifiers.apple_wallet_web.jws`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResponse'
+              example:
+                action: keycard.command.createKey
+                code: 0
+                correlation_id: e494e100-c8d6-4974-8e26-ec42fcd2e942
+                description: 'createKey command executed successfully: Reservation ID: 12345, Room: , KeyType: 6'
+                end_user_message: ''
+                id: ade19f7d-b66d-4101-a0f9-ebdbb4576711
+                request_id: e494e100-c8d6-4974-8e26-ec42fcd2e942
+                stamp: '2024-06-15T14:30:01Z'
+                payload:
+                  wallet_pass_identifiers:
+                    apple_wallet_web:
+                      jws:
+                        protected: eyJhbGciOiJFUzI1NiJ9
+                        payload: eyJwYXNzVHlwZUlkZW50aWZpZXIiOiJwYXNzLmNvbS5leGFtcGxlIn0
+                        signature: MEUCIQDexample
+                        header:
+                          kid: key-id-1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /command/createKey/appleWalletApp:
+    post:
+      tags:
+        - Key Management Inbound
+      summary: Create key — Apple Wallet (app)
+      operationId: createKeyAppleWalletApp
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/command` — `action: keycard.command.createKey`
+
+        Creates an Apple Wallet pass via the native app flow (`key_type: 6`, `provisioning_data.type: App`).
+        Returns PassKit identifiers for provisioning via the PassKit SDK on the guest's device.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/command \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afa8",
+                "stamp": "2024-06-15T14:30:00+02:00",
+                "action": "keycard.command.createKey",
+                "payload": {
+                  "key_type": 6,
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "arrival": "2024-06-15T15:00:00+02:00",
+                  "departure": "2024-06-17T12:00:00+02:00",
+                  "name": "John Doe",
+                  "pass_data": {
+                    "apple_wallet": {
+                      "checkinUrl": "https://hotel.example.com/checkin"
+                    }
+                  },
+                  "provisioning_data": {
+                    "type": "App",
+                    "max_wallet_keys": 0
+                  }
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.createKey
+                    payload:
+                      $ref: '#/components/schemas/CreateKeyAppleWalletAppPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa8
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.createKey
+              payload:
+                key_type: 6
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                name: John Doe
+                pass_data:
+                  apple_wallet:
+                    checkinUrl: 'https://hotel.example.com/checkin'
+                provisioning_data:
+                  type: App
+                  max_wallet_keys: 0
+      responses:
+        '200':
+          description: Key created — check `code` for logical errors. Response includes PassKit identifiers in `payload.wallet_pass_identifiers.apple_wallet_app`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResponse'
+              example:
+                action: keycard.command.createKey
+                code: 0
+                correlation_id: fa93bc42-1960-4625-81bb-be6767a6e6ce
+                description: 'createKey command executed successfully: Reservation ID: 12345, Room: , KeyType: 6'
+                end_user_message: ''
+                id: 51946f68-bd30-47b8-8126-ecca6d6e84df
+                request_id: fa93bc42-1960-4625-81bb-be6767a6e6ce
+                stamp: '2024-06-15T14:30:01Z'
+                payload:
+                  wallet_pass_identifiers:
+                    apple_wallet_app:
+                      sharingInstanceIdentifier: sharing-id-string
+                      provisioningCredentialIdentifier: cred-id-string
+                      cardConfigurationIdentifier: config-id-string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /command/createKey/googleWalletWeb:
+    post:
+      tags:
+        - Key Management Inbound
+      summary: Create key — Google Wallet (web)
+      operationId: createKeyGoogleWalletWeb
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/command` — `action: keycard.command.createKey`
+
+        Creates a Google Wallet pass via the web flow (`key_type: 7`, `provisioning_data.type: Web`).
+        Requires the guest's Google ID token obtained from a Google Sign-In on your frontend.
+        Returns a provisioning URL to redirect the guest to Google Wallet.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/command \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afa9",
+                "stamp": "2024-06-15T14:30:00+02:00",
+                "action": "keycard.command.createKey",
+                "payload": {
+                  "key_type": 7,
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "arrival": "2024-06-15T15:00:00+02:00",
+                  "departure": "2024-06-17T12:00:00+02:00",
+                  "name": "John Doe",
+                  "pass_data": {
+                    "google_wallet": {
+                      "membershipStatus": "Gold",
+                      "reservationNumber": "12345"
+                    }
+                  },
+                  "provisioning_data": {
+                    "type": "Web",
+                    "max_wallet_keys": 0,
+                    "google_wallet_web": {
+                      "id_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+                    }
+                  }
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.createKey
+                    payload:
+                      $ref: '#/components/schemas/CreateKeyGoogleWalletWebPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa9
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.createKey
+              payload:
+                key_type: 7
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                name: John Doe
+                pass_data:
+                  google_wallet:
+                    membershipStatus: Gold
+                    reservationNumber: '12345'
+                provisioning_data:
+                  type: Web
+                  max_wallet_keys: 0
+                  google_wallet_web:
+                    id_token: eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...
+      responses:
+        '200':
+          description: Key created — check `code` for logical errors. Response includes a provisioning URL in `payload.wallet_pass_identifiers.google_wallet.provisioningUrl`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResponse'
+              example:
+                action: keycard.command.createKey
+                code: 0
+                correlation_id: aee852a6-284d-479d-bbe1-86ede3c9204d
+                description: 'createKey command executed successfully: Reservation ID: 12345, Room: , KeyType: 7'
+                end_user_message: ''
+                id: 05315d55-70e2-4b7e-afdc-b5dd92b4893a
+                request_id: aee852a6-284d-479d-bbe1-86ede3c9204d
+                stamp: '2024-06-15T14:30:01Z'
+                payload:
+                  wallet_pass_identifiers:
+                    google_wallet:
+                      provisioningUrl: 'https://pay.google.com/gp/v/save/eyJhbGci...'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /command/createKey/googleWalletApp:
+    post:
+      tags:
+        - Key Management Inbound
+      summary: Create key — Google Wallet (app)
+      operationId: createKeyGoogleWalletApp
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/command` — `action: keycard.command.createKey`
+
+        Creates a Google Wallet pass via the native app flow (`key_type: 7`, `provisioning_data.type: App`).
+        Requires a nonce obtained from the Google Wallet SDK on the guest's device.
+        Returns a provisioning URL for the SDK to complete the pass provisioning.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/command \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afb0",
+                "stamp": "2024-06-15T14:30:00+02:00",
+                "action": "keycard.command.createKey",
+                "payload": {
+                  "key_type": 7,
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "arrival": "2024-06-15T15:00:00+02:00",
+                  "departure": "2024-06-17T12:00:00+02:00",
+                  "name": "John Doe",
+                  "pass_data": {
+                    "google_wallet": {
+                      "membershipStatus": "Gold",
+                      "reservationNumber": "12345"
+                    }
+                  },
+                  "provisioning_data": {
+                    "type": "App",
+                    "max_wallet_keys": 0,
+                    "google_wallet_app": {
+                      "nonce": "nonce-from-google-wallet-sdk"
+                    }
+                  }
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.createKey
+                    payload:
+                      $ref: '#/components/schemas/CreateKeyGoogleWalletAppPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afb0
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.createKey
+              payload:
+                key_type: 7
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                name: John Doe
+                pass_data:
+                  google_wallet:
+                    membershipStatus: Gold
+                    reservationNumber: '12345'
+                provisioning_data:
+                  type: App
+                  max_wallet_keys: 0
+                  google_wallet_app:
+                    nonce: nonce-from-google-wallet-sdk
+      responses:
+        '200':
+          description: Key created — check `code` for logical errors. Response includes a provisioning URL in `payload.wallet_pass_identifiers.google_wallet.provisioningUrl`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResponse'
+              example:
+                action: keycard.command.createKey
+                code: 0
+                correlation_id: aee852a6-284d-479d-bbe1-86ede3c9204d
+                description: 'createKey command executed successfully: Reservation ID: 12345, Room: , KeyType: 7'
+                end_user_message: ''
+                id: 05315d55-70e2-4b7e-afdc-b5dd92b4893a
+                request_id: aee852a6-284d-479d-bbe1-86ede3c9204d
+                stamp: '2024-06-15T14:30:01Z'
+                payload:
+                  wallet_pass_identifiers:
+                    google_wallet:
+                      provisioningUrl: 'https://pay.google.com/gp/v/save/eyJhbGci...'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /command/readKey:
+    post:
+      tags:
+        - Key Management Inbound
+      summary: Read physical keycard
+      operationId: readPhysicalKey
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/command`
+
+        Reads the data encoded on a physical card placed in the specified encoder.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/command \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afa2",
+                "stamp": "2024-06-15T14:30:00+02:00",
+                "action": "keycard.command.readKey",
+                "payload": {
+                  "key_type": 2,
+                  "card_encoder": "ENC-001",
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01"
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.readKey
+                    payload:
+                      type: object
+                      required:
+                        - key_type
+                        - card_encoder
+                        - chain
+                        - property
+                      properties:
+                        key_type:
+                          type: integer
+                          enum:
+                            - 2
+                          description: Must be `2` (physical card)
+                        card_encoder:
+                          type: string
+                          description: Encoder device containing the card to read
+                        chain:
+                          type: string
+                          description: Hotel chain identifier
+                        property:
+                          type: string
+                          description: Property identifier
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa2
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.readKey
+              payload:
+                key_type: 2
+                card_encoder: ENC-001
+                chain: MYCHAIN
+                property: HOTEL01
+      responses:
+        '200':
+          description: Card data returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /command/getEncoders:
+    post:
+      tags:
+        - Key Management Inbound
+      summary: Get encoders
+      operationId: getEncoders
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/command`
+
+        Returns the list of card encoders configured for the property.
+        Use the returned identifiers as `card_encoder` when creating or reading physical keycards.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/command \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afa3",
+                "stamp": "2024-06-15T14:30:00+02:00",
+                "action": "keycard.command.getEncoders",
+                "payload": {
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01"
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.getEncoders
+                    payload:
+                      type: object
+                      required:
+                        - chain
+                        - property
+                      properties:
+                        chain:
+                          type: string
+                          description: Hotel chain identifier
+                        property:
+                          type: string
+                          description: Property identifier
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa3
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.getEncoders
+              payload:
+                chain: MYCHAIN
+                property: HOTEL01
+      responses:
+        '200':
+          description: Encoder list returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /command/getDoors:
+    post:
+      tags:
+        - Key Management Inbound
+      summary: Get doors
+      operationId: getDoors
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/command`
+
+        Returns the list of doors and access points configured for the property.
+        Use the returned identifiers as values for `extra_access` when creating keys.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/command \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afa4",
+                "stamp": "2024-06-15T14:30:00+02:00",
+                "action": "keycard.command.getDoors",
+                "payload": {
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01"
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.getDoors
+                    payload:
+                      type: object
+                      required:
+                        - chain
+                        - property
+                      properties:
+                        chain:
+                          type: string
+                          description: Hotel chain identifier
+                        property:
+                          type: string
+                          description: Property identifier
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa4
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.getDoors
+              payload:
+                chain: MYCHAIN
+                property: HOTEL01
+      responses:
+        '200':
+          description: Door list returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /command/updateAdditionalAccess:
+    post:
+      tags:
+        - Key Management Inbound
+      summary: Update additional access
+      operationId: updateAdditionalAccess
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/command`
+
+        Updates the extra rooms and access areas on an active reservation without
+        re-encoding the physical card. Use when a guest's room or amenity access
+        changes mid-stay.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/command \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afa5",
+                "stamp": "2024-06-15T14:30:00+02:00",
+                "action": "keycard.command.updateAdditionalAccess",
+                "payload": {
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "room": "101",
+                  "arrival": "2024-06-15T15:00:00+02:00",
+                  "departure": "2024-06-17T12:00:00+02:00",
+                  "extra_rooms": ["102"],
+                  "extra_access": ["GYM", "POOL"]
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.updateAdditionalAccess
+                    payload:
+                      type: object
+                      required:
+                        - key_type
+                        - chain
+                        - property
+                        - reservation_id
+                        - confirmation_id
+                        - room
+                        - arrival
+                        - departure
+                      properties:
+                        chain:
+                          type: string
+                        property:
+                          type: string
+                        reservation_id:
+                          type: string
+                        confirmation_id:
+                          type: string
+                        room:
+                          type: string
+                        arrival:
+                          type: string
+                          description: ISO 8601 date-time
+                        departure:
+                          type: string
+                          description: ISO 8601 date-time
+                        extra_rooms:
+                          type: array
+                          items:
+                            type: string
+                        extra_access:
+                          type: array
+                          items:
+                            type: string
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa5
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.updateAdditionalAccess
+              payload:
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                room: '101'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                extra_rooms:
+                  - '102'
+                extra_access:
+                  - GYM
+                  - POOL
+      responses:
+        '200':
+          description: Access updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # ─── Key Management Outbound ─────────────────────────────────────────────────
+
+  /outbound/key/createKey/physical:
+    post:
+      tags:
+        - Key Management Outbound
+      summary: Create key — physical card
+      operationId: outboundCreateKeyPhysical
+      description: |
+        **VConnect → External System (DLS)**
+
+        VConnect forwards this command to the DLS after receiving a
+        `keycard.command.createKey` with `key_type: 2` from the PMS.
+        The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.createKey
+                    payload:
+                      $ref: '#/components/schemas/CreateKeyPhysicalPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa1
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.createKey
+              payload:
+                key_type: 2
+                main: true
+                card_encoder: ENC-001
+                cards_qty: 1
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                room: '101'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                name: John Doe
+                email: john.doe@example.com
+                extra_rooms: []
+                extra_access: []
+                keytrack1: ''
+                keytrack2: ''
+      responses:
+        '200':
+          description: Acknowledged by DLS
+
+  /outbound/key/createKey/mobile:
+    post:
+      tags:
+        - Key Management Outbound
+      summary: Create key — mobile
+      operationId: outboundCreateKeyMobile
+      description: |
+        **VConnect → External System (DLS)**
+
+        VConnect forwards this command after receiving a `keycard.command.createKey`
+        with `key_type: 3` from the PMS. The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.createKey
+                    payload:
+                      $ref: '#/components/schemas/CreateKeyMobilePayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.createKey
+              payload:
+                key_type: 3
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                endpoint: device-endpoint-id
+                name: John Doe
+                email: john.doe@example.com
+      responses:
+        '200':
+          description: Acknowledged by DLS
+
+  /outbound/key/createKey/appleWalletWeb:
+    post:
+      tags:
+        - Key Management Outbound
+      summary: Create key — Apple Wallet (web)
+      operationId: outboundCreateKeyAppleWalletWeb
+      description: |
+        **VConnect → External System (DLS)**
+
+        VConnect forwards this command after receiving a `keycard.command.createKey`
+        with `key_type: 6`, `provisioning_data.type: Web` from the PMS.
+        The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.createKey
+                    payload:
+                      $ref: '#/components/schemas/CreateKeyAppleWalletWebPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa7
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.createKey
+              payload:
+                key_type: 6
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                name: John Doe
+                pass_data:
+                  apple_wallet:
+                    membershipStatus: Gold
+                    reservationNumber: '12345'
+                    memberNumber: member42
+                    checkinUrl: 'https://hotel.example.com/checkin'
+                    name: John Doe
+                provisioning_data:
+                  type: Web
+                  max_wallet_keys: 0
+      responses:
+        '200':
+          description: Acknowledged — response includes JWS token in `payload.wallet_pass_identifiers.apple_wallet_web.jws`
+
+  /outbound/key/createKey/appleWalletApp:
+    post:
+      tags:
+        - Key Management Outbound
+      summary: Create key — Apple Wallet (app)
+      operationId: outboundCreateKeyAppleWalletApp
+      description: |
+        **VConnect → External System (DLS)**
+
+        VConnect forwards this command after receiving a `keycard.command.createKey`
+        with `key_type: 6`, `provisioning_data.type: App` from the PMS.
+        The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.createKey
+                    payload:
+                      $ref: '#/components/schemas/CreateKeyAppleWalletAppPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa8
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.createKey
+              payload:
+                key_type: 6
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                name: John Doe
+                pass_data:
+                  apple_wallet:
+                    checkinUrl: 'https://hotel.example.com/checkin'
+                provisioning_data:
+                  type: App
+                  max_wallet_keys: 0
+      responses:
+        '200':
+          description: Acknowledged — response includes PassKit identifiers in `payload.wallet_pass_identifiers.apple_wallet_app`
+
+  /outbound/key/createKey/googleWalletWeb:
+    post:
+      tags:
+        - Key Management Outbound
+      summary: Create key — Google Wallet (web)
+      operationId: outboundCreateKeyGoogleWalletWeb
+      description: |
+        **VConnect → External System (DLS)**
+
+        VConnect forwards this command after receiving a `keycard.command.createKey`
+        with `key_type: 7`, `provisioning_data.type: Web` from the PMS.
+        The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.createKey
+                    payload:
+                      $ref: '#/components/schemas/CreateKeyGoogleWalletWebPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa9
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.createKey
+              payload:
+                key_type: 7
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                name: John Doe
+                pass_data:
+                  google_wallet:
+                    membershipStatus: Gold
+                    reservationNumber: '12345'
+                provisioning_data:
+                  type: Web
+                  max_wallet_keys: 0
+                  google_wallet_web:
+                    id_token: eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...
+      responses:
+        '200':
+          description: Acknowledged — response includes provisioning URL in `payload.wallet_pass_identifiers.google_wallet.provisioningUrl`
+
+  /outbound/key/createKey/googleWalletApp:
+    post:
+      tags:
+        - Key Management Outbound
+      summary: Create key — Google Wallet (app)
+      operationId: outboundCreateKeyGoogleWalletApp
+      description: |
+        **VConnect → External System (DLS)**
+
+        VConnect forwards this command after receiving a `keycard.command.createKey`
+        with `key_type: 7`, `provisioning_data.type: App` from the PMS.
+        The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.createKey
+                    payload:
+                      $ref: '#/components/schemas/CreateKeyGoogleWalletAppPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afb0
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.createKey
+              payload:
+                key_type: 7
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                name: John Doe
+                pass_data:
+                  google_wallet:
+                    membershipStatus: Gold
+                    reservationNumber: '12345'
+                provisioning_data:
+                  type: App
+                  max_wallet_keys: 0
+                  google_wallet_app:
+                    nonce: nonce-from-google-wallet-sdk
+      responses:
+        '200':
+          description: Acknowledged — response includes provisioning URL in `payload.wallet_pass_identifiers.google_wallet.provisioningUrl`
+
+  /outbound/key/readKey:
+    post:
+      tags:
+        - Key Management Outbound
+      summary: Read physical keycard
+      operationId: outboundReadKey
+      description: |
+        **VConnect → External System (DLS)**
+
+        VConnect forwards this read command to the DLS after receiving a
+        `keycard.command.readKey` from the PMS. The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.readKey
+                    payload:
+                      type: object
+                      properties:
+                        key_type:
+                          type: integer
+                          enum:
+                            - 2
+                        card_encoder:
+                          type: string
+                        chain:
+                          type: string
+                        property:
+                          type: string
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa2
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.readKey
+              payload:
+                key_type: 2
+                card_encoder: ENC-001
+                chain: MYCHAIN
+                property: HOTEL01
+      responses:
+        '200':
+          description: Card data returned to VConnect
+
+  /outbound/key/getEncoders:
+    post:
+      tags:
+        - Key Management Outbound
+      summary: Get encoders
+      operationId: outboundGetEncoders
+      description: |
+        **VConnect → External System (DLS)**
+
+        VConnect queries the DLS for the list of available encoders after receiving
+        a `keycard.command.getEncoders` from the PMS. The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.getEncoders
+                    payload:
+                      type: object
+                      properties:
+                        chain:
+                          type: string
+                        property:
+                          type: string
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa3
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.getEncoders
+              payload:
+                chain: MYCHAIN
+                property: HOTEL01
+      responses:
+        '200':
+          description: Encoder list returned to VConnect
+
+  /outbound/key/getDoors:
+    post:
+      tags:
+        - Key Management Outbound
+      summary: Get doors
+      operationId: outboundGetDoors
+      description: |
+        **VConnect → External System (DLS)**
+
+        VConnect queries the DLS for the list of configured doors after receiving
+        a `keycard.command.getDoors` from the PMS. The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.getDoors
+                    payload:
+                      type: object
+                      properties:
+                        chain:
+                          type: string
+                        property:
+                          type: string
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa4
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.getDoors
+              payload:
+                chain: MYCHAIN
+                property: HOTEL01
+      responses:
+        '200':
+          description: Door list returned to VConnect
+
+  /outbound/key/updateAdditionalAccess:
+    post:
+      tags:
+        - Key Management Outbound
+      summary: Update additional access
+      operationId: outboundUpdateAdditionalAccess
+      description: |
+        **VConnect → External System (DLS)**
+
+        VConnect forwards this command to the DLS after receiving a
+        `keycard.command.updateAdditionalAccess` from the PMS. The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - keycard.command.updateAdditionalAccess
+                    payload:
+                      type: object
+                      properties:
+                        chain:
+                          type: string
+                        property:
+                          type: string
+                        reservation_id:
+                          type: string
+                        confirmation_id:
+                          type: string
+                        room:
+                          type: string
+                        arrival:
+                          type: string
+                        departure:
+                          type: string
+                        extra_rooms:
+                          type: array
+                          items:
+                            type: string
+                        extra_access:
+                          type: array
+                          items:
+                            type: string
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afa5
+              stamp: '2024-06-15T14:30:00+02:00'
+              action: keycard.command.updateAdditionalAccess
+              payload:
+                chain: MYCHAIN
+                property: HOTEL01
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                room: '101'
+                arrival: '2024-06-15T15:00:00+02:00'
+                departure: '2024-06-17T12:00:00+02:00'
+                extra_rooms:
+                  - '102'
+                extra_access:
+                  - GYM
+                  - POOL
+      responses:
+        '200':
+          description: Acknowledged by DLS
+
+  # ─── Reservation Events ───────────────────────────────────────────────────────
+
+  /event/reservation/info:
+    post:
+      tags:
+        - Reservation Events Inbound
+      summary: Reservation event info
+      operationId: reservationEventInfo
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/event` — `action: reservation.event.info`
+
+        Always send the full current reservation state — VConnect handles deduplication
+        and routing internally. The `status` field in the payload determines what
+        VConnect does next.
+
+        ## How it works
+
+        1. VConnect compares the incoming `payload` against the reservation state it has stored.
+        2. If **nothing has changed** — the message is discarded silently. No outbound event is sent.
+        3. If **the state has changed** — VConnect determines the appropriate processed event
+           and forwards it to the connected external system (see **Reservation Events Outbound**).
+
+        ## Status → outbound event mapping
+
+        | `status` in payload | Condition | VConnect sends to external system |
+        |---------------------|-----------|-----------------------------------|
+        | `expected` | New reservation | `reservation.event.create` |
+        | `expected` | Room changed | `reservation.event.move` |
+        | `expected` | Other data changed | `reservation.event.update` |
+        | `checkedin` | State change detected | `reservation.event.checkin` |
+        | `checkedout` | State change detected | `reservation.event.checkout` |
+        | `canceled` | State change detected | `reservation.event.cancel` |
+        | `noshow` | State change detected | `reservation.event.noshow` |
+      x-codeSamples:
+        - lang: Shell
+          label: expected
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afb1",
+                "stamp": "2024-06-10T09:00:00+02:00",
+                "action": "reservation.event.info",
+                "payload": {
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "status": "expected",
+                  "room": "101",
+                  "arrival": "2024-06-15T15:00:00+02:00",
+                  "departure": "2024-06-17T12:00:00+02:00",
+                  "pax": 2,
+                  "children": 0,
+                  "booking_guests": [{"guest_id": "12345_1", "guest_main": true, "guest_firstname": "John", "guest_lastname": "Doe"}]
+                }
+              }'
+        - lang: Shell
+          label: checkedin
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afb2",
+                "stamp": "2024-06-15T15:05:00+02:00",
+                "action": "reservation.event.info",
+                "payload": {
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "status": "checkedin",
+                  "room": "101",
+                  "arrival": "2024-06-15T15:00:00+02:00",
+                  "departure": "2024-06-17T12:00:00+02:00",
+                  "pax": 2,
+                  "children": 0
+                }
+              }'
+        - lang: Shell
+          label: checkedout
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afb3",
+                "stamp": "2024-06-17T11:45:00+02:00",
+                "action": "reservation.event.info",
+                "payload": {
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "status": "checkedout",
+                  "room": "101",
+                  "arrival": "2024-06-15T15:00:00+02:00",
+                  "departure": "2024-06-17T12:00:00+02:00",
+                  "pax": 2,
+                  "children": 0
+                }
+              }'
+        - lang: Shell
+          label: canceled
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afb4",
+                "stamp": "2024-06-12T10:00:00+02:00",
+                "action": "reservation.event.info",
+                "payload": {
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "status": "canceled",
+                  "room": "101",
+                  "arrival": "2024-06-15T15:00:00+02:00",
+                  "departure": "2024-06-17T12:00:00+02:00",
+                  "pax": 2,
+                  "children": 0
+                }
+              }'
+        - lang: Shell
+          label: noshow
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afb5",
+                "stamp": "2024-06-15T23:59:00+02:00",
+                "action": "reservation.event.info",
+                "payload": {
+                  "chain": "MYCHAIN",
+                  "property": "HOTEL01",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "status": "noshow",
+                  "room": "101",
+                  "arrival": "2024-06-15T15:00:00+02:00",
+                  "departure": "2024-06-17T12:00:00+02:00",
+                  "pax": 2,
+                  "children": 0
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationEventRequest'
+            examples:
+              expected:
+                summary: status — expected (new / updated reservation)
+                value:
+                  id: 3fa85f64-5717-4562-b3fc-2c963f66afb1
+                  stamp: '2024-06-10T09:00:00+02:00'
+                  action: reservation.event.info
+                  payload:
+                    chain: MYCHAIN
+                    property: HOTEL01
+                    reservation_id: '12345'
+                    confirmation_id: '67890'
+                    status: expected
+                    locator: '54321'
+                    room: '101'
+                    account: '99001'
+                    arrival: '2024-06-15T15:00:00+02:00'
+                    departure: '2024-06-17T12:00:00+02:00'
+                    level: VIP
+                    extra_rooms: []
+                    extra_access: []
+                    rooms_as_pms_id: false
+                    extra_access_as_pms_id: false
+                    pax: 2
+                    children: 0
+                    booking_guests:
+                      - guest_id: '12345_1'
+                        guest_main: true
+                        guest_adult: true
+                        guest_account: '99001_1'
+                        guest_title: Mr.
+                        guest_firstname: John
+                        guest_lastname: Doe
+                        guest_gender: male
+                        guest_nationality: US
+                        guest_language: en
+                        guest_birth_date: '1980-01-01'
+                        guest_email: john.doe@example.com
+                        guest_phone: '+1234567890'
+                        guest_allow_contact: true
+                    notes_stay: Celebrating anniversary
+                    notes_preferences: King size bed please
+                    origin: Direct
+                    rate_plan: BAR
+              checkedin:
+                summary: status — checkedin (guest arrived)
+                value:
+                  id: 3fa85f64-5717-4562-b3fc-2c963f66afb2
+                  stamp: '2024-06-15T15:05:00+02:00'
+                  action: reservation.event.info
+                  payload:
+                    chain: MYCHAIN
+                    property: HOTEL01
+                    reservation_id: '12345'
+                    confirmation_id: '67890'
+                    status: checkedin
+                    locator: '54321'
+                    room: '101'
+                    account: '99001'
+                    arrival: '2024-06-15T15:00:00+02:00'
+                    departure: '2024-06-17T12:00:00+02:00'
+                    level: VIP
+                    extra_rooms: []
+                    extra_access: []
+                    rooms_as_pms_id: false
+                    extra_access_as_pms_id: false
+                    pax: 2
+                    children: 0
+                    booking_guests:
+                      - guest_id: '12345_1'
+                        guest_main: true
+                        guest_adult: true
+                        guest_firstname: John
+                        guest_lastname: Doe
+                        guest_email: john.doe@example.com
+                    rate_plan: BAR
+              checkedout:
+                summary: status — checkedout (guest departed)
+                value:
+                  id: 3fa85f64-5717-4562-b3fc-2c963f66afb3
+                  stamp: '2024-06-17T11:45:00+02:00'
+                  action: reservation.event.info
+                  payload:
+                    chain: MYCHAIN
+                    property: HOTEL01
+                    reservation_id: '12345'
+                    confirmation_id: '67890'
+                    status: checkedout
+                    locator: '54321'
+                    room: '101'
+                    account: '99001'
+                    arrival: '2024-06-15T15:00:00+02:00'
+                    departure: '2024-06-17T12:00:00+02:00'
+                    extra_rooms: []
+                    extra_access: []
+                    rooms_as_pms_id: false
+                    extra_access_as_pms_id: false
+                    pax: 2
+                    children: 0
+                    booking_guests:
+                      - guest_id: '12345_1'
+                        guest_main: true
+                        guest_adult: true
+                        guest_firstname: John
+                        guest_lastname: Doe
+                        guest_email: john.doe@example.com
+                    rate_plan: BAR
+              canceled:
+                summary: status — canceled (reservation cancelled)
+                value:
+                  id: 3fa85f64-5717-4562-b3fc-2c963f66afb4
+                  stamp: '2024-06-12T10:00:00+02:00'
+                  action: reservation.event.info
+                  payload:
+                    chain: MYCHAIN
+                    property: HOTEL01
+                    reservation_id: '12345'
+                    confirmation_id: '67890'
+                    status: canceled
+                    locator: '54321'
+                    room: '101'
+                    account: '99001'
+                    arrival: '2024-06-15T15:00:00+02:00'
+                    departure: '2024-06-17T12:00:00+02:00'
+                    extra_rooms: []
+                    extra_access: []
+                    rooms_as_pms_id: false
+                    extra_access_as_pms_id: false
+                    pax: 2
+                    children: 0
+                    booking_guests:
+                      - guest_id: '12345_1'
+                        guest_main: true
+                        guest_adult: true
+                        guest_firstname: John
+                        guest_lastname: Doe
+                        guest_email: john.doe@example.com
+                    rate_plan: BAR
+              noshow:
+                summary: status — noshow (guest did not arrive)
+                value:
+                  id: 3fa85f64-5717-4562-b3fc-2c963f66afb5
+                  stamp: '2024-06-15T23:59:00+02:00'
+                  action: reservation.event.info
+                  payload:
+                    chain: MYCHAIN
+                    property: HOTEL01
+                    reservation_id: '12345'
+                    confirmation_id: '67890'
+                    status: noshow
+                    locator: '54321'
+                    room: '101'
+                    account: '99001'
+                    arrival: '2024-06-15T15:00:00+02:00'
+                    departure: '2024-06-17T12:00:00+02:00'
+                    extra_rooms: []
+                    extra_access: []
+                    rooms_as_pms_id: false
+                    extra_access_as_pms_id: false
+                    pax: 2
+                    children: 0
+                    booking_guests:
+                      - guest_id: '12345_1'
+                        guest_main: true
+                        guest_adult: true
+                        guest_firstname: John
+                        guest_lastname: Doe
+                        guest_email: john.doe@example.com
+                    rate_plan: BAR
+      responses:
+        '200':
+          description: Event received
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # ─── Reservation Outbound ────────────────────────────────────────────────────
+
+  /outbound/reservation/create:
+    post:
+      tags:
+        - Reservation Events Outbound
+      summary: Reservation created
+      operationId: outboundReservationCreate
+      description: |
+        **VConnect → External System**
+
+        Sent when VConnect receives a `reservation.event.info` with `status: expected`
+        for a reservation that does not yet exist in VConnect. Signals a new booking.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - reservation.event.create
+                    payload:
+                      $ref: '#/components/schemas/ReservationEventPayload'
+            example:
+              id: 123e4567-e89b-12d3-a456-426614174000
+              stamp: '2025-02-09T12:34:56Z'
+              action: reservation.event.create
+              payload:
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                status: expected
+                locator: locator-id
+                room: '101'
+                extra_rooms: []
+                extra_access: []
+                rooms_as_pms_id: false
+                extra_access_as_pms_id: false
+                property: HOTEL01
+                account: account-id
+                arrival: '2025-06-15T15:00:00+02:00'
+                departure: '2025-06-17T12:00:00+02:00'
+                level: VIP
+                pax: 2
+                children: 0
+                booking_guests:
+                  - guest_id: guest-id
+                    guest_main: true
+                    guest_adult: true
+                    guest_firstname: John
+                    guest_lastname: Doe
+                    guest_email: john.doe@example.com
+                notes_stay: Celebrating anniversary
+                rate_plan: BAR
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/reservation/update:
+    post:
+      tags:
+        - Reservation Events Outbound
+      summary: Reservation updated
+      operationId: outboundReservationUpdate
+      description: |
+        **VConnect → External System**
+
+        Sent when VConnect receives a `reservation.event.info` for a known reservation
+        and detects that data has changed (other than the room number). Also sent when
+        an `expected` event arrives for a reservation currently in `checkedin` state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - reservation.event.update
+                    payload:
+                      $ref: '#/components/schemas/ReservationEventPayload'
+            example:
+              id: 123e4567-e89b-12d3-a456-426614174001
+              stamp: '2025-02-10T09:00:00+02:00'
+              action: reservation.event.update
+              payload:
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                status: expected
+                locator: locator-id
+                room: '101'
+                extra_rooms: []
+                extra_access: []
+                rooms_as_pms_id: false
+                extra_access_as_pms_id: false
+                property: HOTEL01
+                account: account-id
+                arrival: '2025-06-15T15:00:00+02:00'
+                departure: '2025-06-18T12:00:00+02:00'
+                pax: 3
+                children: 1
+                rate_plan: BAR
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/reservation/move:
+    post:
+      tags:
+        - Reservation Events Outbound
+      summary: Reservation room changed
+      operationId: outboundReservationMove
+      description: |
+        **VConnect → External System**
+
+        Sent when VConnect receives a `reservation.event.info` with `status: expected`
+        for a known reservation and the room number has changed. Signals a room move.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - reservation.event.move
+                    payload:
+                      $ref: '#/components/schemas/ReservationEventPayload'
+            example:
+              id: 123e4567-e89b-12d3-a456-426614174002
+              stamp: '2025-02-10T10:00:00+02:00'
+              action: reservation.event.move
+              payload:
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                status: expected
+                locator: locator-id
+                room: '205'
+                extra_rooms: []
+                extra_access: []
+                rooms_as_pms_id: false
+                extra_access_as_pms_id: false
+                property: HOTEL01
+                account: account-id
+                arrival: '2025-06-15T15:00:00+02:00'
+                departure: '2025-06-17T12:00:00+02:00'
+                pax: 2
+                children: 0
+                rate_plan: BAR
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/reservation/checkin:
+    post:
+      tags:
+        - Reservation Events Outbound
+      summary: Guest checked in
+      operationId: outboundReservationCheckin
+      description: |
+        **VConnect → External System**
+
+        Sent when VConnect receives a `reservation.event.info` with `status: checkedin`
+        and the stored state was different. Signals that the guest has completed check-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - reservation.event.checkin
+                    payload:
+                      $ref: '#/components/schemas/ReservationEventPayload'
+            example:
+              id: 123e4567-e89b-12d3-a456-426614174003
+              stamp: '2025-06-15T15:05:00+02:00'
+              action: reservation.event.checkin
+              payload:
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                status: checkedin
+                locator: locator-id
+                room: '101'
+                extra_rooms: []
+                extra_access: []
+                rooms_as_pms_id: false
+                extra_access_as_pms_id: false
+                property: HOTEL01
+                account: account-id
+                arrival: '2025-06-15T15:00:00+02:00'
+                departure: '2025-06-17T12:00:00+02:00'
+                level: VIP
+                pax: 2
+                children: 0
+                booking_guests:
+                  - guest_id: guest-id
+                    guest_main: true
+                    guest_adult: true
+                    guest_firstname: John
+                    guest_lastname: Doe
+                    guest_email: john.doe@example.com
+                rate_plan: BAR
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/reservation/checkout:
+    post:
+      tags:
+        - Reservation Events Outbound
+      summary: Guest checked out
+      operationId: outboundReservationCheckout
+      description: |
+        **VConnect → External System**
+
+        Sent when VConnect receives a `reservation.event.info` with `status: checkedout`
+        and the stored state was different. Signals that the guest has completed check-out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - reservation.event.checkout
+                    payload:
+                      $ref: '#/components/schemas/ReservationEventPayload'
+            example:
+              id: 123e4567-e89b-12d3-a456-426614174004
+              stamp: '2025-06-17T11:45:00+02:00'
+              action: reservation.event.checkout
+              payload:
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                status: checkedout
+                locator: locator-id
+                room: '101'
+                extra_rooms: []
+                extra_access: []
+                rooms_as_pms_id: false
+                extra_access_as_pms_id: false
+                property: HOTEL01
+                account: account-id
+                arrival: '2025-06-15T15:00:00+02:00'
+                departure: '2025-06-17T12:00:00+02:00'
+                pax: 2
+                children: 0
+                rate_plan: BAR
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/reservation/cancel:
+    post:
+      tags:
+        - Reservation Events Outbound
+      summary: Reservation cancelled
+      operationId: outboundReservationCancel
+      description: |
+        **VConnect → External System**
+
+        Sent when VConnect receives a `reservation.event.info` with `status: canceled`
+        and the stored state was different. Signals that the reservation has been cancelled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - reservation.event.cancel
+                    payload:
+                      $ref: '#/components/schemas/ReservationEventPayload'
+            example:
+              id: 123e4567-e89b-12d3-a456-426614174005
+              stamp: '2025-06-12T10:00:00+02:00'
+              action: reservation.event.cancel
+              payload:
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                status: canceled
+                locator: locator-id
+                room: '101'
+                extra_rooms: []
+                extra_access: []
+                rooms_as_pms_id: false
+                extra_access_as_pms_id: false
+                property: HOTEL01
+                account: account-id
+                arrival: '2025-06-15T15:00:00+02:00'
+                departure: '2025-06-17T12:00:00+02:00'
+                pax: 2
+                children: 0
+                rate_plan: BAR
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/reservation/noshow:
+    post:
+      tags:
+        - Reservation Events Outbound
+      summary: No show
+      operationId: outboundReservationNoshow
+      description: |
+        **VConnect → External System**
+
+        Sent when VConnect receives a `reservation.event.info` with `status: noshow`
+        and the stored state was different. Signals that the guest did not show up.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - reservation.event.noshow
+                    payload:
+                      $ref: '#/components/schemas/ReservationEventPayload'
+            example:
+              id: 123e4567-e89b-12d3-a456-426614174006
+              stamp: '2025-06-15T23:59:00+02:00'
+              action: reservation.event.noshow
+              payload:
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                status: noshow
+                locator: locator-id
+                room: '101'
+                extra_rooms: []
+                extra_access: []
+                rooms_as_pms_id: false
+                extra_access_as_pms_id: false
+                property: HOTEL01
+                account: account-id
+                arrival: '2025-06-15T15:00:00+02:00'
+                departure: '2025-06-17T12:00:00+02:00'
+                pax: 2
+                children: 0
+                rate_plan: BAR
+      responses:
+        '200':
+          description: Acknowledged
+
+  # ─── Room Events ─────────────────────────────────────────────────────────────
+
+  /event/room/dnd:
+    post:
+      tags:
+        - Room Events Inbound
+      summary: Do not disturb changed
+      operationId: roomEventDnd
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/event`
+
+        Notifies VConnect when the do-not-disturb state of a room changes.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afc3",
+                "stamp": "2025-02-09T12:34:56Z",
+                "action": "room.event.dnd",
+                "payload": {
+                  "room": "101",
+                  "property": "HOTEL01",
+                  "do_not_disturb": true
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - room.event.dnd
+                    payload:
+                      $ref: '#/components/schemas/RoomEventDndPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afc3
+              stamp: '2025-02-09T12:34:56Z'
+              action: room.event.dnd
+              payload:
+                room: '101'
+                property: HOTEL01
+                do_not_disturb: true
+      responses:
+        '200':
+          description: Event received
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /event/room/rs:
+    post:
+      tags:
+        - Room Events Inbound
+      summary: Room status changed
+      operationId: roomEventRs
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/event`
+
+        Notifies VConnect of a change in room occupation or housekeeping status.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afc4",
+                "stamp": "2025-02-09T12:34:56Z",
+                "action": "room.event.rs",
+                "payload": {
+                  "occupation_status": "checkedin",
+                  "hsk_status": "clean",
+                  "room": "101",
+                  "property": "HOTEL01"
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - room.event.rs
+                    payload:
+                      $ref: '#/components/schemas/RoomEventRsPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afc4
+              stamp: '2025-02-09T12:34:56Z'
+              action: room.event.rs
+              payload:
+                occupation_status: checkedin
+                hsk_status: clean
+                room: '101'
+                property: HOTEL01
+      responses:
+        '200':
+          description: Event received
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # ─── Wake Up Calls ───────────────────────────────────────────────────────────
+
+  /event/wake/set:
+    post:
+      tags:
+        - Room Events Inbound
+      summary: Wake-up call set
+      operationId: wakeEventSet
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/event`
+
+        Notifies VConnect that a wake-up call has been scheduled for the given room.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afc6",
+                "stamp": "2025-02-09T12:34:56Z",
+                "action": "wake.event.set",
+                "payload": {
+                  "date": "2025-02-09T12:34:56Z",
+                  "property": "HOTEL01",
+                  "room": "101",
+                  "wake_uid": "f9f09b3f-adaf-4092-88e2-cd2bf13272ba",
+                  "wake_date": "2025-04-03T07:00:00.000Z"
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - wake.event.set
+                    payload:
+                      $ref: '#/components/schemas/WakeEventPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afc6
+              stamp: '2025-02-09T12:34:56Z'
+              action: wake.event.set
+              payload:
+                date: '2025-02-09T12:34:56Z'
+                property: HOTEL01
+                room: '101'
+                wake_uid: f9f09b3f-adaf-4092-88e2-cd2bf13272ba
+                wake_date: '2025-04-03T07:00:00.000Z'
+      responses:
+        '200':
+          description: Event received
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /event/wake/executed:
+    post:
+      tags:
+        - Room Events Inbound
+      summary: Wake-up call executed
+      operationId: wakeEventExecuted
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/event`
+
+        Notifies VConnect that a wake-up call was successfully delivered to the guest.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afc7",
+                "stamp": "2025-02-09T12:34:56Z",
+                "action": "wake.event.executed",
+                "payload": {
+                  "date": "2025-02-09T12:34:56Z",
+                  "property": "HOTEL01",
+                  "room": "101",
+                  "wake_uid": "f9f09b3f-adaf-4092-88e2-cd2bf13272ba",
+                  "wake_date": "2025-04-03T07:00:00.000Z"
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - wake.event.executed
+                    payload:
+                      $ref: '#/components/schemas/WakeEventPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afc7
+              stamp: '2025-02-09T12:34:56Z'
+              action: wake.event.executed
+              payload:
+                date: '2025-02-09T12:34:56Z'
+                property: HOTEL01
+                room: '101'
+                wake_uid: f9f09b3f-adaf-4092-88e2-cd2bf13272ba
+                wake_date: '2025-04-03T07:00:00.000Z'
+      responses:
+        '200':
+          description: Event received
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /event/wake/fail:
+    post:
+      tags:
+        - Room Events Inbound
+      summary: Wake-up call failed
+      operationId: wakeEventFail
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/event`
+
+        Notifies VConnect that a wake-up call attempt failed.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afc8",
+                "stamp": "2025-02-09T12:34:56Z",
+                "action": "wake.event.fail",
+                "payload": {
+                  "date": "2025-02-09T12:34:56Z",
+                  "property": "HOTEL01",
+                  "room": "101",
+                  "wake_uid": "f9f09b3f-adaf-4092-88e2-cd2bf13272ba",
+                  "wake_date": "2025-04-03T07:00:00.000Z"
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - wake.event.fail
+                    payload:
+                      $ref: '#/components/schemas/WakeEventPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afc8
+              stamp: '2025-02-09T12:34:56Z'
+              action: wake.event.fail
+              payload:
+                date: '2025-02-09T12:34:56Z'
+                property: HOTEL01
+                room: '101'
+                wake_uid: f9f09b3f-adaf-4092-88e2-cd2bf13272ba
+                wake_date: '2025-04-03T07:00:00.000Z'
+      responses:
+        '200':
+          description: Event received
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /event/wake/clear:
+    post:
+      tags:
+        - Room Events Inbound
+      summary: Wake-up call cleared
+      operationId: wakeEventClear
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/event`
+
+        Notifies VConnect that a wake-up call has been canceled or cleared.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afc9",
+                "stamp": "2025-02-09T12:34:56Z",
+                "action": "wake.event.clear",
+                "payload": {
+                  "date": "2025-02-09T12:34:56Z",
+                  "property": "HOTEL01",
+                  "room": "101",
+                  "wake_uid": "f9f09b3f-adaf-4092-88e2-cd2bf13272ba",
+                  "wake_date": "2025-04-03T07:00:00.000Z"
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - wake.event.clear
+                    payload:
+                      $ref: '#/components/schemas/WakeEventPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afc9
+              stamp: '2025-02-09T12:34:56Z'
+              action: wake.event.clear
+              payload:
+                date: '2025-02-09T12:34:56Z'
+                property: HOTEL01
+                room: '101'
+                wake_uid: f9f09b3f-adaf-4092-88e2-cd2bf13272ba
+                wake_date: '2025-04-03T07:00:00.000Z'
+      responses:
+        '200':
+          description: Event received
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # ─── Telephony ────────────────────────────────────────────────────────────────
+
+  /event/telephony/call:
+    post:
+      tags:
+        - Room Events Inbound
+      summary: Post call record
+      operationId: callEventPost
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/event`
+
+        Posts a telephone call record to VConnect. Two directions are supported:
+        - **From PBX** (`type: I`) — incoming call received at the room
+        - **To PMS** (`type: O`) — outgoing call placed from the room
+
+        VConnect forwards the record to the PMS for charge posting.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afca",
+                "stamp": "2025-02-09T12:34:56Z",
+                "action": "call.event.post",
+                "payload": {
+                  "date": "2025-02-09T12:34:56Z",
+                  "type": "I",
+                  "property": "HOTEL01",
+                  "address": "pbx666",
+                  "room": "101",
+                  "caller": "943005500",
+                  "called": "001",
+                  "duration": "00:03:49",
+                  "cost": "2.37"
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - call.event.post
+                    payload:
+                      $ref: '#/components/schemas/CallEventPayload'
+            examples:
+              from_pbx:
+                summary: From PBX — incoming call record
+                value:
+                  id: 3fa85f64-5717-4562-b3fc-2c963f66afca
+                  stamp: '2025-02-09T12:34:56Z'
+                  action: call.event.post
+                  payload:
+                    date: '2025-02-09T12:34:56Z'
+                    type: I
+                    property: HOTEL01
+                    address: pbx666
+                    room: '101'
+                    caller: '943005500'
+                    called: '001'
+                    duration: '00:03:49'
+                    cost: '2.37'
+              to_pms:
+                summary: To PMS — outgoing call record
+                value:
+                  id: 3fa85f64-5717-4562-b3fc-2c963f66afcb
+                  stamp: '2025-02-09T12:34:56Z'
+                  action: call.event.post
+                  payload:
+                    date: '2025-02-09T12:34:56Z'
+                    type: O
+                    room: '102'
+                    caller: '002'
+                    called: '676003399'
+                    duration: '00:01:24'
+                    cost: '0.78'
+      responses:
+        '200':
+          description: Event received
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # ─── Charges ─────────────────────────────────────────────────────────────────
+
+  /event/charges/post:
+    post:
+      tags:
+        - Room Events Inbound
+      summary: Post charge
+      operationId: chargeEventPost
+      description: |
+        > **Real endpoint:** `POST {baseUrl}/event`
+
+        Posts a charge to VConnect for forwarding to the PMS. Can be used by any
+        system (PBX, IPTV, minibar, etc.) to post billable items to a reservation.
+      x-codeSamples:
+        - lang: Shell
+          label: cURL
+          source: |
+            curl {baseUrl}/event \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header 'Authorization: Basic YOUR_CREDENTIALS' \
+              --data '{
+                "id": "3fa85f64-5717-4562-b3fc-2c963f66afcc",
+                "stamp": "2025-02-09T12:34:56Z",
+                "action": "charge.event.post",
+                "payload": {
+                  "date": "2025-02-09T12:34:56Z",
+                  "type": "pbx",
+                  "reservation_id": "12345",
+                  "confirmation_id": "67890",
+                  "property": "HOTEL01",
+                  "room": "101",
+                  "account": "1234",
+                  "code": "TLF1",
+                  "description": "Phone call",
+                  "units": 1,
+                  "duration": "05:00",
+                  "cost": "3.00"
+                }
+              }'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required:
+                    - payload
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - charge.event.post
+                    payload:
+                      $ref: '#/components/schemas/ChargeEventPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afcc
+              stamp: '2025-02-09T12:34:56Z'
+              action: charge.event.post
+              payload:
+                date: '2025-02-09T12:34:56Z'
+                type: pbx
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                property: HOTEL01
+                room: '101'
+                account: '1234'
+                code: TLF1
+                description: Phone call
+                units: 1
+                duration: '05:00'
+                cost: '3.00'
+      responses:
+        '200':
+          description: Event received
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # ─── Room Events Outbound ─────────────────────────────────────────────────────
+
+  /outbound/room/dnd:
+    post:
+      tags:
+        - Room Events Outbound
+      summary: Do not disturb changed
+      operationId: outboundRoomDnd
+      description: |
+        **VConnect → External System**
+
+        VConnect forwards this event after receiving a `room.event.dnd` from a hotel
+        system. The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - room.event.dnd
+                    payload:
+                      $ref: '#/components/schemas/RoomEventDndPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afc3
+              stamp: '2025-02-09T12:34:56Z'
+              action: room.event.dnd
+              payload:
+                room: '101'
+                property: HOTEL01
+                do_not_disturb: true
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/room/rs:
+    post:
+      tags:
+        - Room Events Outbound
+      summary: Room status changed
+      operationId: outboundRoomRs
+      description: |
+        **VConnect → External System**
+
+        VConnect forwards this event after receiving a `room.event.rs` from a hotel
+        system. The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - room.event.rs
+                    payload:
+                      $ref: '#/components/schemas/RoomEventRsPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afc4
+              stamp: '2025-02-09T12:34:56Z'
+              action: room.event.rs
+              payload:
+                occupation_status: checkedin
+                hsk_status: clean
+                room: '101'
+                property: HOTEL01
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/wake/set:
+    post:
+      tags:
+        - Room Events Outbound
+      summary: Wake-up call set
+      operationId: outboundWakeSet
+      description: |
+        **VConnect → External System**
+
+        VConnect forwards this event after receiving a `wake.event.set` from a hotel
+        system. The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - wake.event.set
+                    payload:
+                      $ref: '#/components/schemas/WakeEventPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afc6
+              stamp: '2025-02-09T12:34:56Z'
+              action: wake.event.set
+              payload:
+                date: '2025-02-09T12:34:56Z'
+                property: HOTEL01
+                room: '101'
+                wake_uid: f9f09b3f-adaf-4092-88e2-cd2bf13272ba
+                wake_date: '2025-04-03T07:00:00.000Z'
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/wake/executed:
+    post:
+      tags:
+        - Room Events Outbound
+      summary: Wake-up call executed
+      operationId: outboundWakeExecuted
+      description: |
+        **VConnect → External System**
+
+        VConnect forwards this event after receiving a `wake.event.executed` from a hotel
+        system. The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - wake.event.executed
+                    payload:
+                      $ref: '#/components/schemas/WakeEventPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afc7
+              stamp: '2025-02-09T12:34:56Z'
+              action: wake.event.executed
+              payload:
+                date: '2025-02-09T12:34:56Z'
+                property: HOTEL01
+                room: '101'
+                wake_uid: f9f09b3f-adaf-4092-88e2-cd2bf13272ba
+                wake_date: '2025-04-03T07:00:00.000Z'
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/wake/fail:
+    post:
+      tags:
+        - Room Events Outbound
+      summary: Wake-up call failed
+      operationId: outboundWakeFail
+      description: |
+        **VConnect → External System**
+
+        VConnect forwards this event after receiving a `wake.event.fail` from a hotel
+        system. The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - wake.event.fail
+                    payload:
+                      $ref: '#/components/schemas/WakeEventPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afc8
+              stamp: '2025-02-09T12:34:56Z'
+              action: wake.event.fail
+              payload:
+                date: '2025-02-09T12:34:56Z'
+                property: HOTEL01
+                room: '101'
+                wake_uid: f9f09b3f-adaf-4092-88e2-cd2bf13272ba
+                wake_date: '2025-04-03T07:00:00.000Z'
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/wake/clear:
+    post:
+      tags:
+        - Room Events Outbound
+      summary: Wake-up call cleared
+      operationId: outboundWakeClear
+      description: |
+        **VConnect → External System**
+
+        VConnect forwards this event after receiving a `wake.event.clear` from a hotel
+        system. The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - wake.event.clear
+                    payload:
+                      $ref: '#/components/schemas/WakeEventPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afc9
+              stamp: '2025-02-09T12:34:56Z'
+              action: wake.event.clear
+              payload:
+                date: '2025-02-09T12:34:56Z'
+                property: HOTEL01
+                room: '101'
+                wake_uid: f9f09b3f-adaf-4092-88e2-cd2bf13272ba
+                wake_date: '2025-04-03T07:00:00.000Z'
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/telephony/call:
+    post:
+      tags:
+        - Room Events Outbound
+      summary: Post call record
+      operationId: outboundTelephonyCall
+      description: |
+        **VConnect → External System**
+
+        VConnect forwards this event after receiving a `call.event.post` from the PBX.
+        The payload is identical to the inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - call.event.post
+                    payload:
+                      $ref: '#/components/schemas/CallEventPayload'
+            examples:
+              from_pbx:
+                summary: From PBX — incoming call record
+                value:
+                  id: 3fa85f64-5717-4562-b3fc-2c963f66afca
+                  stamp: '2025-02-09T12:34:56Z'
+                  action: call.event.post
+                  payload:
+                    date: '2025-02-09T12:34:56Z'
+                    type: I
+                    property: HOTEL01
+                    address: pbx666
+                    room: '101'
+                    caller: '943005500'
+                    called: '001'
+                    duration: '00:03:49'
+                    cost: '2.37'
+              to_pms:
+                summary: To PMS — outgoing call record
+                value:
+                  id: 3fa85f64-5717-4562-b3fc-2c963f66afcb
+                  stamp: '2025-02-09T12:34:56Z'
+                  action: call.event.post
+                  payload:
+                    date: '2025-02-09T12:34:56Z'
+                    type: O
+                    room: '102'
+                    caller: '002'
+                    called: '676003399'
+                    duration: '00:01:24'
+                    cost: '0.78'
+      responses:
+        '200':
+          description: Acknowledged
+
+  /outbound/charges/post:
+    post:
+      tags:
+        - Room Events Outbound
+      summary: Post charge
+      operationId: outboundChargesPost
+      description: |
+        **VConnect → External System**
+
+        VConnect forwards this event after receiving a `charge.event.post` from any
+        billing system (PBX, IPTV, minibar, etc.). The payload is identical to the
+        inbound request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  properties:
+                    action:
+                      type: string
+                      enum:
+                        - charge.event.post
+                    payload:
+                      $ref: '#/components/schemas/ChargeEventPayload'
+            example:
+              id: 3fa85f64-5717-4562-b3fc-2c963f66afcc
+              stamp: '2025-02-09T12:34:56Z'
+              action: charge.event.post
+              payload:
+                date: '2025-02-09T12:34:56Z'
+                type: pbx
+                reservation_id: '12345'
+                confirmation_id: '67890'
+                property: HOTEL01
+                room: '101'
+                account: '1234'
+                code: TLF1
+                description: Phone call
+                units: 1
+                duration: '05:00'
+                cost: '3.00'
+      responses:
+        '200':
+          description: Acknowledged
+
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+      description: |
+        HTTP Basic Authentication. Username and password are provisioned by VConnect
+        per integration partner. Include credentials on every request.
+
+  schemas:
+
+    # ─── Common envelope ────────────────────────────────────────────────────────
+
+    RequestEnvelope:
+      type: object
+      required:
+        - id
+        - stamp
+        - action
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Client-generated unique request identifier (UUID v4 recommended)
+          example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        stamp:
+          type: string
+          description: |
+            Request timestamp in ISO 8601 format. Both UTC (`2024-06-15T14:30:00Z`)
+            and UTC-offset (`2024-06-15T14:30:00+02:00`) are accepted.
+          example: '2024-06-15T14:30:00+02:00'
+        action:
+          type: string
+          description: Identifies the operation; determines how `payload` is interpreted
+
+    # ─── createKey payload variants ───────────────────────────────────────────
+
+    CreateKeyBasePayload:
+      type: object
+      required:
+        - key_type
+        - chain
+        - property
+        - reservation_id
+        - confirmation_id
+        - arrival
+        - departure
+      properties:
+        key_type:
+          type: integer
+          description: '`2`=physical card, `3`=mobile key, `6`=Apple Wallet, `7`=Google Wallet'
+        chain:
+          type: string
+          description: Hotel chain identifier
+        property:
+          type: string
+          description: Property identifier within the chain
+        reservation_id:
+          type: string
+          description: PMS reservation identifier
+        confirmation_id:
+          type: string
+          description: PMS confirmation number
+        arrival:
+          type: string
+          description: Guest arrival date-time (ISO 8601)
+          example: '2024-06-15T15:00:00+02:00'
+        departure:
+          type: string
+          description: Guest departure date-time (ISO 8601)
+          example: '2024-06-17T12:00:00+02:00'
+        name:
+          type: string
+          description: Guest full name
+          example: John Doe
+        email:
+          type: string
+          format: email
+          description: Guest email address
+
+    CreateKeyPhysicalPayload:
+      description: Physical keycard payload (`key_type=2`)
+      allOf:
+        - $ref: '#/components/schemas/CreateKeyBasePayload'
+        - type: object
+          required:
+            - card_encoder
+            - room
+          properties:
+            key_type:
+              type: integer
+              enum:
+                - 2
+            main:
+              type: boolean
+              description: True if this is the primary key for the room
+              default: true
+            card_encoder:
+              type: string
+              description: Encoder device id — obtain from **Get encoders**
+            cards_qty:
+              type: integer
+              description: Number of cards to encode in one operation
+              default: 1
+              minimum: 1
+            room:
+              type: string
+              description: Primary room number
+            extra_rooms:
+              type: array
+              description: Additional room numbers to include on this key
+              items:
+                type: string
+            extra_access:
+              type: array
+              description: Additional access area identifiers — obtain from **Get doors**
+              items:
+                type: string
+            keytrack1:
+              type: string
+              description: Optional magnetic stripe track 1 data
+            keytrack2:
+              type: string
+              description: Optional magnetic stripe track 2 data
+
+    CreateKeyMobilePayload:
+      description: Mobile key payload (`key_type=3`)
+      allOf:
+        - $ref: '#/components/schemas/CreateKeyBasePayload'
+        - type: object
+          required:
+            - endpoint
+          properties:
+            key_type:
+              type: integer
+              enum:
+                - 3
+            endpoint:
+              type: string
+              description: Guest device endpoint identifier for push delivery
+            auth_user:
+              type: string
+              nullable: true
+              description: Auth username for the push endpoint (if required)
+            auth_password:
+              type: string
+              nullable: true
+              description: Auth password for the push endpoint (if required)
+            authorization:
+              type: string
+              nullable: true
+              description: Authorization header value for the push endpoint
+            label:
+              type: string
+              description: Display label for the key in the mobile app
+            description:
+              type: string
+              description: Descriptive text shown alongside the key in the mobile app
+
+    CreateKeyAppleWalletWebPayload:
+      description: Apple Wallet — web flow (`key_type=6`, `provisioning_data.type=Web`)
+      allOf:
+        - $ref: '#/components/schemas/CreateKeyBasePayload'
+        - type: object
+          required:
+            - provisioning_data
+          properties:
+            key_type:
+              type: integer
+              enum:
+                - 6
+            pass_data:
+              type: object
+              description: Optional metadata displayed on the Apple Wallet pass
+              properties:
+                apple_wallet:
+                  type: object
+                  properties:
+                    membershipStatus:
+                      type: string
+                      description: Guest's loyalty tier displayed on the pass (e.g. "Gold")
+                    reservationNumber:
+                      type: string
+                      description: Reservation number displayed on the pass
+                    memberNumber:
+                      type: string
+                      description: Guest's loyalty/membership programme number
+                    checkinUrl:
+                      type: string
+                      format: uri
+                      description: Online check-in URL shown as a link on the pass
+                    name:
+                      type: string
+                      description: Guest name as it appears on the pass
+            provisioning_data:
+              type: object
+              required:
+                - type
+              description: Wallet provisioning parameters
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - Web
+                  description: Provisioning flow — must be `Web` for this variant
+                max_wallet_keys:
+                  type: integer
+                  default: 0
+                  minimum: 0
+                  description: Maximum concurrent wallet keys allowed (0 = no limit)
+            auth_user:
+              type: string
+              nullable: true
+              description: Auth username for the delivery endpoint (if required)
+            auth_password:
+              type: string
+              nullable: true
+              description: Auth password for the delivery endpoint (if required)
+
+    CreateKeyAppleWalletAppPayload:
+      description: Apple Wallet — app flow (`key_type=6`, `provisioning_data.type=App`)
+      allOf:
+        - $ref: '#/components/schemas/CreateKeyBasePayload'
+        - type: object
+          required:
+            - provisioning_data
+          properties:
+            key_type:
+              type: integer
+              enum:
+                - 6
+            pass_data:
+              type: object
+              description: Optional metadata displayed on the Apple Wallet pass
+              properties:
+                apple_wallet:
+                  type: object
+                  properties:
+                    checkinUrl:
+                      type: string
+                      format: uri
+                      description: Online check-in URL shown as a link on the pass
+            provisioning_data:
+              type: object
+              required:
+                - type
+              description: Wallet provisioning parameters
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - App
+                  description: Provisioning flow — must be `App` for this variant
+                max_wallet_keys:
+                  type: integer
+                  default: 0
+                  minimum: 0
+                  description: Maximum concurrent wallet keys allowed (0 = no limit)
+
+    CreateKeyGoogleWalletWebPayload:
+      description: |
+        Google Wallet — web flow (`key_type=7`, `provisioning_data.type=Web`).
+        Requires the guest's Google ID token from a Google Sign-In on your frontend.
+      allOf:
+        - $ref: '#/components/schemas/CreateKeyBasePayload'
+        - type: object
+          required:
+            - provisioning_data
+          properties:
+            key_type:
+              type: integer
+              enum:
+                - 7
+            pass_data:
+              type: object
+              description: Optional metadata displayed on the Google Wallet pass
+              properties:
+                google_wallet:
+                  type: object
+                  properties:
+                    membershipStatus:
+                      type: string
+                      description: Guest's loyalty tier displayed on the pass (e.g. "Gold")
+                    reservationNumber:
+                      type: string
+                      description: Reservation number displayed on the pass
+            provisioning_data:
+              type: object
+              required:
+                - type
+                - google_wallet_web
+              description: Wallet provisioning parameters
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - Web
+                  description: Provisioning flow — must be `Web` for this variant
+                max_wallet_keys:
+                  type: integer
+                  default: 0
+                  minimum: 0
+                  description: Maximum concurrent wallet keys allowed (0 = no limit)
+                google_wallet_web:
+                  type: object
+                  required:
+                    - id_token
+                  description: Google-specific web provisioning data
+                  properties:
+                    id_token:
+                      type: string
+                      description: Google ID token from the guest's Google Sign-In
+            auth_user:
+              type: string
+              nullable: true
+              description: Auth username for the delivery endpoint (if required)
+            auth_password:
+              type: string
+              nullable: true
+              description: Auth password for the delivery endpoint (if required)
+
+    CreateKeyGoogleWalletAppPayload:
+      description: |
+        Google Wallet — app flow (`key_type=7`, `provisioning_data.type=App`).
+        Requires a nonce from the Google Wallet SDK on the device.
+      allOf:
+        - $ref: '#/components/schemas/CreateKeyBasePayload'
+        - type: object
+          required:
+            - provisioning_data
+          properties:
+            key_type:
+              type: integer
+              enum:
+                - 7
+            pass_data:
+              type: object
+              description: Optional metadata displayed on the Google Wallet pass
+              properties:
+                google_wallet:
+                  type: object
+                  properties:
+                    membershipStatus:
+                      type: string
+                      description: Guest's loyalty tier displayed on the pass (e.g. "Gold")
+                    reservationNumber:
+                      type: string
+                      description: Reservation number displayed on the pass
+            provisioning_data:
+              type: object
+              required:
+                - type
+                - google_wallet_app
+              description: Wallet provisioning parameters
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - App
+                  description: Provisioning flow — must be `App` for this variant
+                max_wallet_keys:
+                  type: integer
+                  default: 0
+                  minimum: 0
+                  description: Maximum concurrent wallet keys allowed (0 = no limit)
+                google_wallet_app:
+                  type: object
+                  required:
+                    - nonce
+                  description: Google-specific app provisioning data
+                  properties:
+                    nonce:
+                      type: string
+                      description: Nonce from the Google Wallet SDK on the device
+
+    # ─── Reservation event ────────────────────────────────────────────────────
+
+    ReservationEventRequest:
+      allOf:
+        - $ref: '#/components/schemas/RequestEnvelope'
+        - type: object
+          required:
+            - payload
+          properties:
+            action:
+              type: string
+              enum:
+                - reservation.event.info
+            payload:
+              $ref: '#/components/schemas/ReservationEventPayload'
+
+    ReservationEventPayload:
+      type: object
+      required:
+        - chain
+        - property
+        - reservation_id
+        - confirmation_id
+        - status
+        - arrival
+        - departure
+      properties:
+        chain:
+          type: string
+        property:
+          type: string
+        reservation_id:
+          type: string
+        confirmation_id:
+          type: string
+        status:
+          type: string
+          enum:
+            - expected
+            - checkedin
+            - checkedout
+            - canceled
+            - noshow
+        locator:
+          type: string
+          description: PMS folio or locator number
+        room:
+          type: string
+        account:
+          type: string
+        arrival:
+          type: string
+          description: ISO 8601 date-time
+        departure:
+          type: string
+          description: ISO 8601 date-time
+        level:
+          type: string
+          description: Guest loyalty or VIP level
+        extra_rooms:
+          type: array
+          description: Additional room numbers included in this reservation
+          items:
+            type: string
+        extra_access:
+          type: array
+          description: Additional access area identifiers (e.g. gym, spa)
+          items:
+            type: string
+        rooms_as_pms_id:
+          type: boolean
+          description: When true, room identifiers are PMS internal IDs rather than physical room numbers
+          default: false
+        extra_access_as_pms_id:
+          type: boolean
+          description: When true, extra_access identifiers are PMS internal IDs rather than VConnect door codes
+          default: false
+        pax:
+          type: integer
+          minimum: 0
+        children:
+          type: integer
+          minimum: 0
+        booking_guests:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookingGuest'
+        notes_stay:
+          type: string
+        notes_preferences:
+          type: string
+        origin:
+          type: string
+        agency:
+          type: string
+        rate_plan:
+          type: string
+
+    BookingGuest:
+      type: object
+      required:
+        - guest_id
+      properties:
+        guest_id:
+          type: string
+        guest_main:
+          type: boolean
+        guest_adult:
+          type: boolean
+        guest_account:
+          type: string
+        guest_title:
+          type: string
+          example: Mr.
+        guest_firstname:
+          type: string
+        guest_lastname:
+          type: string
+        guest_gender:
+          type: string
+          enum:
+            - male
+            - female
+            - other
+        guest_level:
+          type: string
+        guest_nationality:
+          type: string
+          description: ISO 3166-1 alpha-2
+          example: US
+        guest_language:
+          type: string
+          description: ISO 639-1
+          example: en
+        guest_birth_date:
+          type: string
+          format: date
+        guest_email:
+          type: string
+          format: email
+        guest_phone:
+          type: string
+          example: '+1234567890'
+        guest_allow_contact:
+          type: boolean
+        guest_passport:
+          type: string
+        guest_identity_card:
+          type: string
+        guest_address:
+          type: string
+        guest_city:
+          type: string
+        guest_postal_code:
+          type: string
+        guest_state:
+          type: string
+        guest_country:
+          type: string
+          description: ISO 3166-1 alpha-2
+          example: US
+
+    # ─── Reservation Outbound ─────────────────────────────────────────────────
+
+    ReservationOutboundRequest:
+      allOf:
+        - $ref: '#/components/schemas/RequestEnvelope'
+        - type: object
+          required:
+            - payload
+          properties:
+            action:
+              type: string
+              enum:
+                - reservation.event.create
+                - reservation.event.update
+                - reservation.event.move
+                - reservation.event.checkin
+                - reservation.event.checkout
+                - reservation.event.cancel
+                - reservation.event.noshow
+            payload:
+              $ref: '#/components/schemas/ReservationEventPayload'
+
+    # ─── Room Events ──────────────────────────────────────────────────────────
+
+    RoomEventDndPayload:
+      type: object
+      required:
+        - room
+        - property
+        - do_not_disturb
+      properties:
+        room:
+          type: string
+        property:
+          type: string
+        do_not_disturb:
+          type: boolean
+          description: True when do-not-disturb is active
+
+    RoomEventRsPayload:
+      type: object
+      required:
+        - room
+        - property
+      properties:
+        occupation_status:
+          type: string
+          description: Room occupation status
+          example: checkedin
+        hsk_status:
+          type: string
+          description: Housekeeping status
+          example: clean
+        room:
+          type: string
+        property:
+          type: string
+
+    # ─── Wake Up Calls ────────────────────────────────────────────────────────
+
+    WakeEventPayload:
+      type: object
+      required:
+        - date
+        - property
+        - room
+        - wake_uid
+        - wake_date
+      properties:
+        date:
+          type: string
+          description: Event timestamp (ISO 8601)
+          example: '2025-02-09T12:34:56Z'
+        property:
+          type: string
+          description: Property identifier
+          example: HOTEL01
+        room:
+          type: string
+          description: Room number
+          example: '101'
+        wake_uid:
+          type: string
+          description: Unique wake-up call identifier
+          example: f9f09b3f-adaf-4092-88e2-cd2bf13272ba
+        wake_date:
+          type: string
+          description: Scheduled wake-up date and time (ISO 8601)
+          example: '2025-04-03T07:00:00.000Z'
+
+    # ─── Telephony ────────────────────────────────────────────────────────────
+
+    CallEventPayload:
+      type: object
+      required:
+        - date
+        - room
+      properties:
+        date:
+          type: string
+          description: Call date and time (ISO 8601)
+        type:
+          type: string
+          description: 'Call direction: `I` = incoming (from PBX), `O` = outgoing (to PMS)'
+          example: I
+        property:
+          type: string
+          description: Property identifier
+        address:
+          type: string
+          description: PBX device address
+          example: pbx666
+        room:
+          type: string
+          description: Room number
+        caller:
+          type: string
+          description: Caller number
+        called:
+          type: string
+          description: Called number
+        duration:
+          type: string
+          description: Call duration (HH:MM:SS)
+          example: '00:03:49'
+        cost:
+          type: string
+          description: Call cost
+          example: '2.37'
+
+    # ─── Charges ─────────────────────────────────────────────────────────────
+
+    ChargeEventPayload:
+      type: object
+      required:
+        - date
+        - room
+        - property
+      properties:
+        date:
+          type: string
+          description: Charge date and time (ISO 8601)
+        type:
+          type: string
+          description: Charge source type (e.g., `pbx`, `iptv`)
+          example: pbx
+        reservation_id:
+          type: string
+        confirmation_id:
+          type: string
+        property:
+          type: string
+        room:
+          type: string
+        account:
+          type: string
+        code:
+          type: string
+          description: PMS charge code
+          example: TLF1
+        description:
+          type: string
+          description: Charge description
+        units:
+          type: integer
+          minimum: 1
+        duration:
+          type: string
+          description: Service duration (e.g., call duration in HH:MM)
+          example: '05:00'
+        cost:
+          type: string
+          description: Charge amount as string
+          example: '3.00'
+
+    # ─── Responses ────────────────────────────────────────────────────────────
+
+    CommandResponse:
+      type: object
+      required:
+        - action
+        - code
+        - id
+        - request_id
+        - stamp
+      properties:
+        action:
+          type: string
+        code:
+          type: integer
+          description: '`0` = success; any other value is an error — check `description`'
+          example: 0
+        correlation_id:
+          type: string
+          format: uuid
+        description:
+          type: string
+        end_user_message:
+          type: string
+        id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        stamp:
+          type: string
+          description: Response timestamp (ISO 8601)
+        payload:
+          allOf:
+            - $ref: '#/components/schemas/WalletPassIdentifiers'
+          description: Present only on createKey responses for wallet key types
+
+    WalletPassIdentifiers:
+      type: object
+      properties:
+        wallet_pass_identifiers:
+          type: object
+          properties:
+            apple_wallet_web:
+              type: object
+              description: Returned for Apple Wallet web flow
+              properties:
+                jws:
+                  $ref: '#/components/schemas/AppleWalletJWS'
+            apple_wallet_app:
+              type: object
+              description: Returned for Apple Wallet app flow
+              properties:
+                sharingInstanceIdentifier:
+                  type: string
+                provisioningCredentialIdentifier:
+                  type: string
+                cardConfigurationIdentifier:
+                  type: string
+            google_wallet:
+              type: object
+              description: Returned for Google Wallet flows
+              properties:
+                provisioningUrl:
+                  type: string
+                  format: uri
+
+    AppleWalletJWS:
+      type: object
+      description: JSON Web Signature for Apple Wallet web provisioning
+      properties:
+        protected:
+          type: string
+          description: Base64url-encoded JWS protected header
+        payload:
+          type: string
+          description: Base64url-encoded JWS payload
+        signature:
+          type: string
+          description: Base64url-encoded JWS signature
+        header:
+          type: object
+          properties:
+            kid:
+              type: string
+
+    EventResponse:
+      type: object
+      required:
+        - action
+        - code
+        - id
+        - stamp
+      properties:
+        action:
+          type: string
+        code:
+          type: integer
+          description: '`0` = success; non-zero = error'
+          example: 0
+        description:
+          type: string
+        id:
+          type: string
+          format: uuid
+        stamp:
+          type: string
+
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+        description:
+          type: string
+
+  responses:
+    BadRequest:
+      description: Invalid request body or missing required fields
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing or invalid Basic Auth credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Valid credentials but insufficient access for the requested chain/property
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
